@@ -15,6 +15,8 @@ import { transformGitbookCards } from './ingest/cards.mjs'
 import { transformFileEmbeds } from './ingest/file-embed.mjs'
 import { applySeoFrontmatter, deriveDescription } from './ingest/seo.mjs'
 import { auditLinks } from './ingest/links.mjs'
+import { buildLinkIndex, backlinksFor, graphFor } from './ingest/link-index.mjs'
+import { loadBibliography, applyBibliography } from './ingest/bibliography.mjs'
 import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
 import { expandConceptMatrices } from './ingest/concept-matrix.mjs'
 import { loadOpenapiSpecs, authFromSchemes } from './ingest/openapi.mjs'
@@ -200,6 +202,25 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
     attachmentSources.map((a) => [a.mount ?? null, readAttachmentIndex(a.srcDir)])
   )
   const diagramWarnings = []
+  // `[@key]` citations: the BibTeX file is read once; a missing file fails here.
+  const bib = loadBibliography(cfg.bibliography, cfg.projectRoot)
+  const unknownCitations = []
+  // Who links to whom, over the whole site, before any page is written — a
+  // page's "Linked from" depends on every other page. Access is resolved the
+  // same way as below, so a gated page's title never reaches a wider audience.
+  const linkIndex = cfg.links
+    ? buildLinkIndex(model.contentFiles, {
+        base: cfg.site.base,
+        readText: (f) => f.content ?? (f.src?.endsWith('.md') ? fs.readFileSync(f.src, 'utf8') : ''),
+        accessOf: (f, text) =>
+          aclOpts
+            ? resolveAccess(f.dest, {
+                pageAccess: normalizeAccess(f.access) || readAccessFrontmatter(text),
+                ...aclOpts
+              })
+            : 'public'
+      })
+    : null
   for (const f of model.contentFiles) {
     const dest = path.join(staging, f.dest)
     fs.mkdirSync(path.dirname(dest), { recursive: true })
@@ -249,6 +270,11 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
           sort: cfg.openapi.sort,
           configured: Object.keys(cfg.openapi.specs)
         })
+      if (bib) {
+        const cited = applyBibliography(text, bib)
+        text = cited.text
+        for (const key of cited.unknown) unknownCitations.push(`${f.dest}: @${key}`)
+      }
       // Harden against VitePress's Vue compiler (stray `<Tag>` / `{{…}}` in prose).
       text = hardenMarkdown(text)
       text = transformGitbookCards(text) // GitBook card tables -> card grid
@@ -277,6 +303,16 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
       if (crumbs.length) extra.breadcrumbs = crumbs
       const related = relatedFor(f, docIndex, text, model.folderLabels || {})
       if (related.length) extra.related = related
+      if (linkIndex && !f.pdf) {
+        if (cfg.links.backlinks) {
+          const backlinks = backlinksFor(f.dest, linkIndex)
+          if (backlinks.length) extra.backlinks = backlinks
+        }
+        if (cfg.links.graph) {
+          const graph = graphFor(f.dest, linkIndex)
+          if (graph) extra.graph = graph
+        }
+      }
       text = applySeoFrontmatter(text, {
         title: f.title,
         description: f.description?.trim() || deriveDescription(text),
@@ -346,6 +382,12 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
     log(pc.yellow(`${diagramWarnings.length} diagram macro(s) did not resolve:`))
     for (const w of diagramWarnings.slice(0, 25)) console.log(`  ${pc.dim(w)}`)
     if (diagramWarnings.length > 25) console.log(`  … and ${diagramWarnings.length - 25} more`)
+  }
+
+  if (unknownCitations.length) {
+    log(pc.yellow(`${unknownCitations.length} citation(s) name a key the bibliography does not have:`))
+    for (const w of unknownCitations.slice(0, 25)) console.log(`  ${pc.dim(w)}`)
+    if (unknownCitations.length > 25) console.log(`  … and ${unknownCitations.length - 25} more`)
   }
 
   // Resolve/neutralize image references so a missing asset can't fail the build.
