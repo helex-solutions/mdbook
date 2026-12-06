@@ -1,10 +1,15 @@
 .mdbook-http-run {
   margin: 16px 0;
 }
-.mdbook-http-run > div[class*='language-'] {
-  margin-bottom: 0;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+/* The request and the Run bar are one box: same width, corners rounded only on
+   the outside. The theme gives code blocks their own side margins (negative on a
+   narrow screen), so both are set here, at a specificity that wins. */
+.vp-doc .mdbook-http-run > div[class*='language-'] {
+  margin: 0;
+  border-radius: 8px 8px 0 0;
+}
+.vp-doc details.mdbook-http-run > div[class*='language-'] {
+  margin: 0 12px;
 }
 .mdbook-http-run-bar {
   display: flex;
