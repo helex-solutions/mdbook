@@ -31,7 +31,7 @@ Real sites built with mdbook — click a thumbnail for the live site (see
 - 🧵 **Orientation at scale** — breadcrumbs above every page, and a **Related** block cross-linking the same document id across parallel trees (a spec ↔ its validation ↔ the story it traces from)
 - 🕸️ **Linked from + graph** — opt-in: under each page, the pages that link to it and a small graph of its neighbourhood, built from the links already in the text (see [Links between pages](#links-between-pages))
 - 📚 **Bibliography** — opt-in: `[@key]` citations resolved against a BibTeX file, numbered per page with a reference list (see [Bibliography](#bibliography))
-- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. The first is `http-run`: a request in a code block that the reader can run (see [Plugins](#plugins))
+- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. `http-run` is a request in a code block that the reader can run; `quiz` is a self-check the reader answers on the page (see [Plugins](#plugins))
 - 🌍 **Multilingual** — first-class locales (default language at `/`, others under `/<lang>/`)
 - 🧩 **Owliki smart-text** — callouts, tabsets, links-list/grid-list, `+++` collapsibles, `page:`/`cs:`/`vs:`/`concept:` links, `files/` images, page icons, GitBook card tables
 - 📊 **Diagrams** — draw.io (including the wiki's versioned `{{drawio:name}}` macro, which always resolves to the newest saved version), Mermaid, and PlantUML (opt-in server, see `diagrams:`)
@@ -1075,6 +1075,7 @@ served. A name mdbook does not ship fails the build and lists the ones it does.
 | Plugin | What it adds |
 |---|---|
 | [`http-run`](#http-run--a-request-the-reader-can-run) | A Run button on ```` ```http run ```` code blocks |
+| [`quiz`](#quiz--a-self-check-on-the-page) | ```` ```quiz ```` blocks become questions the reader answers and checks |
 
 ### `http-run` — a request the reader can run
 
@@ -1137,6 +1138,67 @@ How it behaves:
   the docs server's address.
 - There is no sign-in for the target API. For an API behind OpenID Connect use the
   [OpenAPI](#openapi) try-it console.
+
+### `quiz` — a self-check on the page
+
+````markdown
+```quiz title="Methods"
+? Which method replaces a resource and may be repeated without harm?
+- `POST`
++ `PUT`
+  > Right: the second `PUT` writes the same state again.
+- `PATCH`
+
+? Which of these are safe methods?
+> A safe method only reads.
++ `GET`
++ `HEAD`
+- `DELETE`
+```
+````
+
+| Line starts with | Meaning |
+|---|---|
+| `?` | a question |
+| `+` | a right answer |
+| `-` | a wrong answer |
+| `>` | feedback for the answer above it; before the first answer, an explanation of the question |
+| anything else | continues the text above |
+
+The reader picks answers and presses **Check**: each picked answer is marked right or
+wrong, its feedback appears, and the block reports how many questions were right.
+**Try again** clears it.
+
+- A question with one `+` is answered with one choice; with several `+` it takes several
+  and counts as right only when exactly the right ones are picked.
+- Question, answer and feedback texts are inline Markdown: code, emphasis, links.
+- The questions are ordinary HTML written at build time, so the page reads without
+  script.
+- A quiz that cannot be checked (a question with no `+`, or with fewer than two answers)
+  fails the build and names the question.
+
+**Self-check only.** The right answers are in the page for anyone who looks, and nothing
+the reader picks is sent or stored. It is not a test to grade.
+
+Options:
+
+```yaml
+plugins:
+  quiz:
+    reveal: true          # after Check, also mark the right answers that were not picked
+    questionnaire: true   # add a link that downloads the quiz as a FHIR Questionnaire
+    labels:               # the texts, for a site that is not in English
+      check: Kontrolli
+      retry: Proovi uuesti
+      result: "Õigeid vastuseid: {right} / {total}"
+      incomplete: Vasta kõigepealt kõigile küsimustele.
+```
+
+With `questionnaire: true` each quiz can be downloaded as a FHIR R5 `Questionnaire`:
+every answer carries a weight (1 right, 0 wrong) and a read-only item sums the weights of
+the chosen answers. Texts are plain there (Markdown marks are dropped). Two limits: feedback texts are not in it, since FHIR has no standard
+place for them, and for a question with several right answers its sum counts each right
+answer picked, while the page counts whole questions.
 
 ### How a plugin is built
 

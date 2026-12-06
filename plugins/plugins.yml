@@ -13,3 +13,4 @@
 # folder and a line here; the test suite fails if the two disagree.
 plugins:
   http-run: false
+  quiz: false

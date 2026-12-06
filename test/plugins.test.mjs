@@ -18,6 +18,7 @@ import {
 import { createHandler } from '../src/serve.mjs'
 import { applyMarkdown } from '../src/markdown/index.mjs'
 import httpRun, { parseRequest, allowedOrigins, parseInfo, titleId } from '../plugins/http-run/index.mjs'
+import quizPlugin, { parseQuiz, keyOf, isRight, toQuestionnaire, labelsOf } from '../plugins/quiz/index.mjs'
 
 // ------------------------------------------------------------- the switch ---
 
@@ -320,4 +321,145 @@ test('an untitled request is unchanged: no row, no heading', () => {
   const html = mdWith().render('```http run\nGET /a\n```\n')
   assert.match(html, /^<div class="mdbook-http-run" data-request=/)
   assert.ok(!/<details|<h\d/.test(html))
+})
+
+// -------------------------------------------------------------------- quiz ---
+
+const QUIZ = [
+  '? Which method is *idempotent*?',
+  '- POST',
+  '+ PUT',
+  '  > Repeating it leaves the same state.',
+  '- PATCH',
+  '',
+  '? Which are safe',
+  '  methods?',
+  '> Safe means read-only.',
+  '+ GET',
+  '+ HEAD',
+  '- DELETE'
+].join('\n')
+
+function renderQuiz(options = {}, src = '```quiz title="HTTP"\n' + QUIZ + '\n```\n') {
+  const md = new MarkdownIt({ html: true })
+  applyMarkdown(md, { extraPlugins: markdownHooks([{ name: 'quiz', plugin: quizPlugin, options }]) })
+  return md.render(src)
+}
+const quizData = (html) => JSON.parse(decodeURIComponent(/data-quiz="([^"]*)"/.exec(html)[1]))
+
+test('parseQuiz: questions, answers, feedback, explanation, continuation lines', () => {
+  const { questions } = parseQuiz(QUIZ)
+  assert.equal(questions.length, 2)
+  assert.equal(questions[0].text, 'Which method is *idempotent*?')
+  assert.deepEqual(questions[0].options.map((o) => [o.text, o.correct]), [['POST', false], ['PUT', true], ['PATCH', false]])
+  assert.equal(questions[0].options[1].feedback, 'Repeating it leaves the same state.')
+  assert.equal(questions[0].multiple, false)
+  assert.equal(questions[1].text, 'Which are safe methods?')
+  assert.equal(questions[1].explain, 'Safe means read-only.')
+  assert.equal(questions[1].multiple, true)
+})
+
+test('parseQuiz: answer text may hold ">" and "-"; only a leading mark counts', () => {
+  const { questions } = parseQuiz('? Pick\n+ x > 5 - 2\n- List<String>')
+  assert.deepEqual(questions[0].options.map((o) => o.text), ['x > 5 - 2', 'List<String>'])
+  assert.equal(questions[0].options[0].feedback, '')
+})
+
+test('parseQuiz: a quiz that cannot be checked fails, naming the question', () => {
+  assert.throws(() => parseQuiz(''), /no question found/)
+  assert.throws(() => parseQuiz('- a\n+ b'), /before the first question/)
+  assert.throws(() => parseQuiz('? Q\n+ only'), /question 1 needs at least two answers/)
+  assert.throws(() => parseQuiz('? Q1\n+ a\n- b\n? Q2\n- a\n- b'), /question 2 has no right answer/)
+})
+
+test('isRight: exactly the right answers, no more and no fewer', () => {
+  const [single, multi] = keyOf(parseQuiz(QUIZ))
+  assert.deepEqual(single, [0, 1, 0])
+  assert.equal(isRight(single, [1]), true)
+  assert.equal(isRight(single, [0]), false)
+  assert.equal(isRight(multi, [0, 1]), true)
+  assert.equal(isRight(multi, [0]), false)
+  assert.equal(isRight(multi, [0, 1, 2]), false)
+})
+
+test('toQuestionnaire: weighted answer options and a calculated score', () => {
+  const q = toQuestionnaire(parseQuiz(QUIZ), { id: 'quiz-1', title: 'HTTP' })
+  assert.equal(q.resourceType, 'Questionnaire')
+  assert.equal(q.title, 'HTTP')
+  assert.equal(q.item.length, 3)
+  assert.equal(q.item[0].type, 'coding')
+  assert.equal(q.item[0].repeats, undefined)
+  assert.equal(q.item[1].repeats, true)
+  assert.deepEqual(q.item[0].answerOption[1], {
+    extension: [{ url: 'http://hl7.org/fhir/StructureDefinition/itemWeight', valueDecimal: 1 }],
+    valueCoding: { code: 'b', display: 'PUT' }
+  })
+  // FHIR strings are plain text: inline Markdown marks are dropped.
+  assert.equal(q.item[0].text, 'Which method is idempotent?')
+  const marked = toQuestionnaire(parseQuiz('? See [the **spec**](https://x.test)\n+ `PUT` a_b\n- no'))
+  assert.equal(marked.item[0].text, 'See the spec')
+  assert.equal(marked.item[0].answerOption[0].valueCoding.display, 'PUT a_b')
+  assert.equal(q.item[0].answerOption[0].extension[0].valueDecimal, 0)
+  assert.equal(q.item[2].readOnly, true)
+  assert.match(q.item[2].extension[0].valueExpression.expression, /linkId in \('q1' \| 'q2'\)\)\.answer\.value\.weight\(\)\.sum\(\)/)
+})
+
+test('off: a quiz fence is an ordinary code block', () => {
+  const md = new MarkdownIt({ html: true })
+  applyMarkdown(md, { extraPlugins: markdownHooks([]) })
+  const html = md.render('```quiz\n' + QUIZ + '\n```\n')
+  assert.ok(!html.includes('mdbook-quiz'))
+  assert.match(html, /<pre><code class="language-quiz">/)
+})
+
+test('on: the quiz is a real form — radios for one answer, checkboxes for several', () => {
+  const html = renderQuiz()
+  assert.match(html, /<form class="mdbook-quiz" v-pre data-quiz="/)
+  assert.match(html, /<p class="mdbook-quiz-title">HTTP<\/p>/)
+  assert.equal((html.match(/type="radio" name="quiz-1-q1"/g) || []).length, 3)
+  assert.equal((html.match(/type="checkbox" name="quiz-1-q2"/g) || []).length, 3)
+  assert.match(html, /<legend><span class="mdbook-quiz-no">1\.<\/span> Which method is <em>idempotent<\/em>\?<\/legend>/)
+  assert.match(html, /<p class="mdbook-quiz-feedback" hidden>Repeating it/)
+  assert.match(html, /<p class="mdbook-quiz-explain" hidden>Safe means read-only\.<\/p>/)
+  assert.match(html, /<button type="button" class="mdbook-quiz-check">Check<\/button>/)
+  const data = quizData(html)
+  assert.deepEqual(data.key, [[0, 1, 0], [1, 1, 0]])
+  assert.equal(data.reveal, undefined)
+  assert.equal(data.questionnaire, undefined)
+})
+
+test('quiz: text is escaped, and two quizzes on a page do not share input names', () => {
+  const html = renderQuiz({}, '```quiz title="<b>&"\n? Is {{ x }} when a < b safe?\n+ yes\n- no\n```\n\n```quiz\n? Q\n+ a\n- b\n```\n')
+  // Inside v-pre, so braces are text; a bare < is escaped as in any prose.
+  assert.match(html, /when a &lt; b safe\?/)
+  assert.match(html, /<p class="mdbook-quiz-title">&lt;b&gt;&amp;<\/p>/)
+  assert.match(html, /name="quiz-1-q1"/)
+  assert.match(html, /name="quiz-2-q1"/)
+  assert.ok(!/data-quiz="[^"]*[{}<>]/.test(html), 'no raw braces or angle brackets in the attribute')
+})
+
+test('quiz options: labels, reveal, and the Questionnaire only when asked for', () => {
+  assert.equal(labelsOf({ labels: { check: 'Kontrolli', retry: '  ' } }).check, 'Kontrolli')
+  assert.equal(labelsOf({ labels: { retry: '  ' } }).retry, 'Try again')
+  const html = renderQuiz({ reveal: true, questionnaire: true, labels: { check: 'Kontrolli', result: '{right}/{total}' } })
+  assert.match(html, /class="mdbook-quiz-check">Kontrolli</)
+  const data = quizData(html)
+  assert.equal(data.reveal, true)
+  assert.equal(data.result, '{right}/{total}')
+  assert.equal(data.questionnaire.resourceType, 'Questionnaire')
+  assert.equal(data.questionnaire.id, 'quiz-http')
+  assert.equal(quizData(renderQuiz({ questionnaire: true }, '```quiz\n? Q\n+ a\n- b\n```\n')).questionnaire.id, 'quiz-1')
+})
+
+test('http-run and quiz on together: each fence goes to its own plugin', () => {
+  const md = new MarkdownIt({ html: true })
+  const both = [
+    { name: 'http-run', plugin: httpRun, options: {} },
+    { name: 'quiz', plugin: quizPlugin, options: {} }
+  ]
+  applyMarkdown(md, { extraPlugins: markdownHooks(both) })
+  const html = md.render('```http run\nGET https://api.test/x\n```\n\n```quiz\n? Q\n+ a\n- b\n```\n\n```js\nlet a\n```\n')
+  assert.equal((html.match(/class="mdbook-http-run"/g) || []).length, 1)
+  assert.equal((html.match(/<form class="mdbook-quiz"/g) || []).length, 1)
+  assert.match(html, /language-js/)
 })
