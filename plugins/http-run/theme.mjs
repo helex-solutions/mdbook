@@ -22,6 +22,34 @@ function pretty(body, type) {
   return body
 }
 
+// A copy button for the response body, in the style of the code-block one.
+// Copies the body as shown (indented JSON, and cut where the display is cut).
+function copyButton(text) {
+  const btn = el('button', 'mdbook-http-run-copy')
+  btn.type = 'button'
+  btn.title = 'Copy response'
+  btn.setAttribute('aria-label', 'Copy response')
+  let timer
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      // No clipboard permission (or an insecure page): fall back to a selection copy.
+      const ta = el('textarea')
+      ta.value = text
+      ta.style.cssText = 'position:fixed;opacity:0'
+      document.body.append(ta)
+      ta.select()
+      document.execCommand('copy')
+      ta.remove()
+    }
+    btn.classList.add('is-copied')
+    clearTimeout(timer)
+    timer = setTimeout(() => btn.classList.remove('is-copied'), 2000)
+  })
+  return btn
+}
+
 // Through the site's server, for an origin the site allowed. Returns null when
 // there is no such route (a static host, or the preview server).
 async function viaProxy(req, base) {
@@ -108,7 +136,10 @@ async function run(block, { options, base }) {
       body = body.slice(0, MAX_SHOWN)
       note = 'Only the first 200 KB are shown.'
     }
-    out.append(el('pre', 'mdbook-http-run-body', body || '(empty body)'))
+    const wrap = el('div', 'mdbook-http-run-response')
+    wrap.append(el('pre', 'mdbook-http-run-body', body || '(empty body)'))
+    if (body) wrap.append(copyButton(body))
+    out.append(wrap)
     if (note) out.append(el('p', 'mdbook-http-run-note', note))
     out.hidden = false
   } catch (e) {

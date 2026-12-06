@@ -1065,7 +1065,7 @@ Accept: application/fhir+json
 
 The block is shown as highlighted HTTP with a **Run** button. Pressing it sends the
 request and shows the status, the time taken, the response headers and the body (JSON is
-indented) beneath. The format is the usual one: request line, headers, a blank line, then
+indented) beneath, with a copy button on the body. The format is the usual one: request line, headers, a blank line, then
 a body. Without `run` the block is an ordinary code sample.
 
 - Nothing is sent until the reader presses Run.
