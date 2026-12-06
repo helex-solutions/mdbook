@@ -271,3 +271,72 @@ test('staging: aliases come from frontmatter; an embed is copied only for the sa
   // The embed's link counts as a link.
   assert.match(staged('guide.md'), /backlinks: \[.*"link":"\/"/)
 })
+
+test('staging: ![[image]] embeds — by name or path, sized, copied into the site, held to access', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdbook-img-'))
+  const png = fs.readFileSync(new URL('../docs/assets/mdbook-hl7lt.png', import.meta.url))
+  const files = {
+    '.mdbook/config.yml':
+      'site:\n  title: T\nauth:\n  access: authenticated\n  trustProxy: { userHeader: x-user, rolesHeader: x-roles }\n  rules:\n    - path: staff/**\n      access: [teacher]\nplugins:\n  wikilinks: true\n',
+    'README.md': '# Home\n\nInline ![[wave.png|300]] and ![[notes/img/wave.png|A sine wave]].\n\n![[key.png]]\n\n![[missing.png]]\n\n`![[wave.png]]` in code\n\n![[Notes]]\n',
+    'notes/notes.md': '# Notes\n\nA picture: ![[wave.png|120x80]]\n',
+    'staff/plan.md': '# Plan\n\n![[key.png]]\n'
+  }
+  for (const [rel, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
+    fs.writeFileSync(path.join(dir, rel), content)
+  }
+  for (const rel of ['notes/img/wave.png', 'other/deep/er/wave.png', 'staff/key.png']) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
+    fs.writeFileSync(path.join(dir, rel), png)
+  }
+  const cfg = loadConfig(dir)
+  const logs = []
+  const was = console.log
+  console.log = (...a) => logs.push(a.join(' '))
+  let staging
+  try {
+    staging = stageContent(cfg, ingestGitbook(cfg), {}, await loadPlugins(cfg.plugins))
+  } finally {
+    console.log = was
+  }
+  const staged = (rel) => fs.readFileSync(path.join(staging, rel), 'utf8')
+  const home = staged('index.md')
+  assert.match(home, /Inline !\[\]\(\.\/notes\/img\/wave\.png\)\{width=300\} and !\[A sine wave\]\(\.\/notes\/img\/wave\.png\)\./, 'the nearer of two copies; a path from the page')
+  assert.match(home, /\n\*key\.png\*\n/, 'a teachers-only image is not shown on a page every reader opens')
+  assert.match(home, /\n\*missing\.png\*\n/)
+  assert.match(home, /`!\[\[wave\.png\]\]` in code/)
+  // Inside an embedded page the image is found from that page, then re-pointed for this one.
+  assert.match(home, /A picture: !\[\]\(\.\/notes\/img\/wave\.png\)\{width=120 height=80\}/)
+  assert.match(staged('notes/notes.md'), /A picture: !\[\]\(\.\/img\/wave\.png\)\{width=120 height=80\}/)
+  assert.match(staged('staff/plan.md'), /!\[\]\(\.\/key\.png\)/, 'among teachers the image is shown')
+  assert.ok(fs.existsSync(path.join(staging, 'notes/img/wave.png')), 'copied into the site')
+  assert.ok(fs.existsSync(path.join(staging, 'staff/key.png')))
+  assert.ok(!fs.existsSync(path.join(staging, 'other/deep/er/wave.png')), 'only what a page shows is copied')
+  const out = logs.join('\n')
+  assert.match(out, /!\[\[key\.png\]\] is under a stricter access rule than this page/)
+  assert.match(out, /!\[\[missing\.png\]\] did not resolve to a file/)
+})
+
+test('staging: an ordinary image beside a page is copied, unless it is gated more strictly than the page', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdbook-img-'))
+  const png = fs.readFileSync(new URL('../docs/assets/mdbook-hl7lt.png', import.meta.url))
+  fs.mkdirSync(path.join(dir, '.mdbook'))
+  fs.writeFileSync(path.join(dir, '.mdbook/config.yml'), 'site:\n  title: T\nauth:\n  access: authenticated\n  trustProxy: { userHeader: x-user }\n  rules:\n    - path: staff/**\n      access: [teacher]\n')
+  fs.mkdirSync(path.join(dir, 'lessons/img'), { recursive: true })
+  fs.mkdirSync(path.join(dir, 'staff'))
+  fs.writeFileSync(path.join(dir, 'lessons/img/a b.png'), png)
+  fs.writeFileSync(path.join(dir, 'staff/key.png'), png)
+  fs.writeFileSync(path.join(dir, 'lessons/one.md'), '# One\n\n![wave](img/a%20b.png) <img src="../staff/key.png"> ![out](../../../etc/x.png)\n')
+  const cfg = loadConfig(dir)
+  const was = console.log
+  console.log = () => {}
+  let staging
+  try {
+    staging = stageContent(cfg, ingestGitbook(cfg))
+  } finally {
+    console.log = was
+  }
+  assert.ok(fs.existsSync(path.join(staging, 'lessons/img/a b.png')))
+  assert.ok(!fs.existsSync(path.join(staging, 'staff/key.png')))
+})

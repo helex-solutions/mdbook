@@ -1117,7 +1117,7 @@ served. A name mdbook does not ship fails the build and lists the ones it does.
 | [`http-run`](#http-run--a-request-the-reader-can-run) | A Run button on ```` ```http run ```` code blocks |
 | [`quiz`](#quiz--a-self-check-on-the-page) | ```` ```quiz ```` blocks become questions the reader answers and checks |
 | [`math`](#math--formulas) | `$…$` and `$$…$$` formulas, typeset at build time |
-| [`wikilinks`](#wikilinks--page-links) | `[[Page]]` links, aliases and `![[Page]]` embeds, counted by "Linked from" and the link graph |
+| [`wikilinks`](#wikilinks--page-links) | `[[Page]]` links, aliases, `![[Page]]` embeds and `![[image.png]]`, counted by "Linked from" and the link graph |
 | [`feedback`](#feedback--was-this-page-useful) | A yes/no question with an optional note under each page; needs `mdbook serve` |
 | [`comments`](#comments--a-discussion-kept-on-your-own-server) | A discussion under each page for signed-in readers; needs `mdbook serve` and `auth:` |
 | [`questionnaire`](#questionnaire--a-fhir-questionnaire-as-a-form) | A FHIR `Questionnaire` drawn as a form with a live score; under `mdbook serve` the response is stored and can be sent to a FHIR server |
@@ -1309,8 +1309,24 @@ under a link to the page; `![[Page#Heading]]` shows one section.
 - Relative links and images in it are re-pointed from the embedding page.
 - An embed inside an embedded page is followed, three levels deep; a page is never
   embedded into itself.
-- `![[…]]` inside a sentence, a list item or a table cell is left as written. Embedding
-  an image file this way is not supported: write `![](picture.png)`.
+- `![[Page]]` inside a sentence, a list item or a table cell is left as written.
+
+**Images.** `![[wave.png]]` shows an image, anywhere in a line:
+
+| Written | Shows |
+|---|---|
+| `![[wave.png]]` | the file of that name anywhere in the project, the copy nearest the page first |
+| `![[img/wave.png]]` | the file at that path, from the page |
+| `![[wave.png\|300]]` | 300 pixels wide; `300x200` sets the height too |
+| `![[wave.png\|A sine wave]]` | with that text for readers who cannot see it |
+
+It becomes an ordinary Markdown image. An image under a stricter access rule than the page
+(a teachers-only folder, on a page every reader opens) is not shown, and the build log says so.
+A name that matches no file is reported too.
+
+**Images beside pages.** With or without this plugin, an image kept next to the pages — not in
+`.gitbook/assets` — is copied into the site when a page shows it (`![](img/wave.png)`), under
+the same access check. Before v1.15 such an image was dropped and its alt text shown instead.
 
 ### `feedback` — "Was this page useful?"
 

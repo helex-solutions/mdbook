@@ -19,6 +19,7 @@ import { auditLinks } from './ingest/links.mjs'
 import { buildLinkIndex, backlinksFor, graphFor, linkOf } from './ingest/link-index.mjs'
 import { loadBibliography, applyBibliography } from './ingest/bibliography.mjs'
 import { buildPrerequisites } from './ingest/prerequisites.mjs'
+import { copyPageImages, makeFileFinder } from './ingest/page-images.mjs'
 import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
 import { expandConceptMatrices } from './ingest/concept-matrix.mjs'
 import { loadOpenapiSpecs, authFromSchemes } from './ingest/openapi.mjs'
@@ -295,6 +296,12 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
   }
   // A file beside the page (or under the project), for a plugin that draws
   // something from a data file. Never outside the project folder.
+  // Files by the name an Obsidian embed gives them (`![[wave.png]]`), and who
+  // may see one: an image is a file of the site, gated by its path's rule.
+  const findFile = makeFileFinder(cfg.projectRoot, { isExcluded: makeExcluder(cfg.source?.exclude || []) })
+  const accessOfPath = (rel) => (aclOpts ? resolveAccess(rel, { pageAccess: null, ...aclOpts }) : 'public')
+  const srcRelOf = (f) => (f?.src ? path.relative(cfg.projectRoot, f.src).split(path.sep).join('/') : f?.dest || '')
+  const imageWarnings = []
   const readBeside = (f, rel) => {
     const from = f.src ? path.dirname(f.src) : cfg.projectRoot
     const abs = String(rel).startsWith('/') ? path.join(cfg.projectRoot, String(rel)) : path.resolve(from, String(rel))
@@ -322,6 +329,16 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
         },
         readFile: (rel) => readBeside(f, rel),
         bodyOf,
+        // A file named as an Obsidian embed names it, seen from page `dest`:
+        // { url } relative to that page, and whether this page's readers may see it.
+        findFile: (name, dest = f.dest) => {
+          const from = fileByDest.get(dest) || f
+          const rel = findFile(name, srcRelOf(from))
+          if (!rel) return null
+          const up = path.posix.relative(path.posix.dirname(srcRelOf(from)), rel)
+          const url = (up.startsWith('.') ? up : `./${up}`).split('/').map((seg) => (seg === '.' || seg === '..' ? seg : encodeURIComponent(seg))).join('/')
+          return { url, path: rel, allowed: coversAudience(accessOfPath(rel), accessOfFile(f, rawText(f))) }
+        },
         // True when everyone who may read this page may read that one too.
         mayInclude: (dest) => {
           const t = fileByDest.get(dest)
@@ -453,6 +470,17 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
           if (graph) extra.graph = graph
         }
       }
+      // Images beside the page that it shows, copied as the page says where they are.
+      if (f.src) {
+        copyPageImages(text, {
+          srcDir: path.dirname(f.src),
+          stagedDir: path.dirname(dest),
+          root: cfg.projectRoot,
+          staging,
+          allow: (rel) => !aclOpts || coversAudience(accessOfPath(rel), access),
+          warn: (msg) => imageWarnings.push(`${f.dest}: ${msg}`)
+        })
+      }
       text = applySeoFrontmatter(text, {
         title: f.title,
         description: f.description?.trim() || deriveDescription(text),
@@ -531,6 +559,11 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
     if (diagramWarnings.length > 25) console.log(`  … and ${diagramWarnings.length - 25} more`)
   }
 
+  if (imageWarnings.length) {
+    log(pc.yellow(`${imageWarnings.length} image(s) were not shown:`))
+    for (const line of imageWarnings.slice(0, 25)) console.log(`  ${pc.dim(line)}`)
+    if (imageWarnings.length > 25) console.log(`  … and ${imageWarnings.length - 25} more`)
+  }
   if (prerequisites.warnings.length) {
     const w = prerequisites.warnings
     log(pc.yellow(`${w.length} prerequisite(s) could not be followed:`))
