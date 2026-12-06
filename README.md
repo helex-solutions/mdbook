@@ -23,6 +23,12 @@ Real sites built with mdbook — click a thumbnail for the live site (see
 </tr>
 </table>
 
+**Examples to start from.** [mdbook-examples](https://github.com/helex-solutions/mdbook-examples)
+has small, complete projects, from a single page to a private course, one per kind of site:
+rich pages, two languages, linked notes, a course with quizzes and slides, API references,
+a site with its own plugin, and a site built from an Owliki export. Copy a folder and
+change the text.
+
 ## Features
 
 - 🔎 **Search** — built-in local full-text search (no external service)
@@ -1718,6 +1724,10 @@ Real repositories you can copy from — each links the live site and its `.mdboo
 |---|---|---|---|
 | HL7 Lithuania Registry | `owliki` (en/lt) | <https://hl7.lt> | [HL7LT/hl7lt-website](https://github.com/HL7LT/hl7lt-website/blob/main/.mdbook/config.yml) |
 | Portfolio | `gitbook` | <https://helex-solutions.github.io/ib-portfolio/> | [helex-solutions/ib-portfolio](https://github.com/helex-solutions/ib-portfolio/blob/main/.mdbook/config.yml) |
+
+Smaller projects, one per feature, are in
+[helex-solutions/mdbook-examples](https://github.com/helex-solutions/mdbook-examples), each with
+its `.mdbook/config.yml` and a script that builds them all.
 
 Each config option, and a project that uses it:
 
