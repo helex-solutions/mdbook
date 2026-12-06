@@ -1566,6 +1566,38 @@ on-this-page aside, leaving only the article.
 It stays on as you navigate and follows the site's light/dark theme. No configuration needed — the
 button is always available.
 
+**Slides from one page.** A page with `slides: true` in its frontmatter is shown one slide at a
+time in this mode, so a whole talk can be one page:
+
+```markdown
+---
+slides: true
+---
+
+# Sampling
+
+A talk in three slides.
+
+---
+
+## The theorem
+
+Sample at more than twice the highest frequency.
+
+---
+
+## Aliasing
+
+What goes wrong below that.
+```
+
+- A slide ends at a `---` line with a blank line above it. A page without such a line is cut
+  before each `##` heading instead. What comes before the first cut is the title slide.
+- **→** and **←** step through the slides first, then go on to the next or previous page. A
+  counter shows *2 / 3*, and the address carries `#slide-2`, so a reload stays on that slide.
+- Arrow keys in a form field or a group of choices (a quiz, a questionnaire) stay with that field.
+- Out of presentation mode, and on paper, the page reads as one page.
+
 ## How it works
 
 1. **Ingest** — a format adapter reads your content into a unified model

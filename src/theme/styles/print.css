@@ -32,6 +32,17 @@
     color-scheme: light !important;
   }
 
+  /* --- slides: printed as the whole page, whichever slide is showing ----- */
+  .mdbook-slides .mdbook-slide-off {
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+    visibility: visible !important;
+  }
+  .mdbook-slides .mdbook-slide-break {
+    display: block !important;
+  }
+
   /* --- chrome off ------------------------------------------------------- */
   .VPNav,
   .VPSidebar,
