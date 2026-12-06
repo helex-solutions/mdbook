@@ -1002,6 +1002,9 @@ On a site with [authentication](#authentication), a page is named on another pag
 when it is public or falls under exactly the same access rule. A reader may therefore
 miss a link to a restricted page, and never sees the title of one they cannot open.
 
+The block is a navigation aid: it is left out of print and of a PDF export. Its two
+headings are in English.
+
 ## Bibliography
 
 ```yaml
@@ -1015,8 +1018,9 @@ REST was first described in a thesis [@fielding2000]. Several sources agree
 ```
 
 Each page numbers its citations in order of first use and ends with a **References**
-list holding only the works it cites; a citation links to its entry. The list is plain
-HTML in the page, so it is searchable, prints, and is part of a PDF export.
+list holding only the works it cites; a citation links to its entry. A page that already
+has a **References** heading gets the list under it. The list is plain HTML in the page
+body, so it is searchable, prints, and is part of a PDF export.
 
 - One file per site, read from the project root or `.mdbook/`. A missing file fails the build.
 - `[@key, p. 12]` adds a locator; `;` separates several works in one bracket.

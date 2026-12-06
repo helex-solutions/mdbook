@@ -47,7 +47,7 @@ test('numbers citations by first use and appends the reference list', () => {
   assert.deepEqual(unknown, [])
   assert.match(text, /A <span class="mdbook-cite">\[<a href="#ref-knuth84">1<\/a>\]<\/span>\./)
   assert.match(text, /\[<a href="#ref-bender2013">2<\/a>, p\. 3; <a href="#ref-knuth84">1<\/a>\]/)
-  assert.match(text, /\n## References \{#references\}\n\n<ol class="mdbook-references">\n<li id="ref-knuth84">/)
+  assert.match(text, /\n## References\n\n<ol class="mdbook-references">\n<li id="ref-knuth84">/)
   assert.ok(text.indexOf('ref-knuth84">Knuth') < text.indexOf('ref-bender2013">Bender'))
 })
 
@@ -79,4 +79,13 @@ test('loads from the project root or .mdbook/, and fails clearly when missing', 
   assert.equal(loaded.entries.size, 3)
   assert.equal(loadBibliography(null, dir), null)
   assert.throws(() => loadBibliography('nope.bib', dir), /nope\.bib not found/)
+})
+
+test('a page with its own References heading gets the list under it, not a second heading', () => {
+  const { text } = applyBibliography('A [@knuth84].\n\n## references {#refs}\n\nMy note.\n', bib)
+  assert.equal(text.match(/^#+ references/gim).length, 1)
+  assert.match(text, /## references \{#refs\}\n\n<ol class="mdbook-references">[\s\S]*<\/ol>\n\n\nMy note\./)
+  // …but a heading shown inside a code fence is not that heading.
+  const fenced = applyBibliography('A [@knuth84].\n\n```md\n## References\n```\n', bib).text
+  assert.match(fenced, /```\n\n## References\n\n<ol/)
 })

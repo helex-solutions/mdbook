@@ -2,6 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildLinkIndex, backlinksFor, graphFor, visibleOn } from '../src/ingest/link-index.mjs'
 import { normalizeLinks } from '../src/config.mjs'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { stageContent, loadConfig } from '../src/build.mjs'
+import { ingestGitbook } from '../src/ingest/gitbook.mjs'
 
 const site = {
   'index.md': '# Home\n\n[Guide](guide/README.md) and [FHIR](/notes/fhir).',
@@ -102,4 +107,32 @@ test('links config: true enables both, an object picks, off is null', () => {
   assert.deepEqual(normalizeLinks({ graph: false }), { backlinks: true, graph: false })
   assert.equal(normalizeLinks({ graph: false, backlinks: false }), null)
   assert.equal(normalizeLinks(undefined), null)
+})
+
+// End to end through staging: the rule above is only worth anything if the
+// build resolves access the same way for the index as it does for the page.
+test('staging: a gated page is never named in a public page\'s frontmatter', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdbook-links-'))
+  const files = {
+    '.mdbook/config.yml':
+      'site:\n  title: T\nlinks: true\nauth:\n  enabled: true\n  issuer: https://example.invalid/realms/demo\n' +
+      '  clientId: demo\n  access: public\n  rules:\n    - path: internal/**\n      access: [admin]\n',
+    'README.md': '# Home\n\n[Guide](guide.md)\n',
+    'guide.md': '# Guide\n\nText.\n',
+    'internal/plan.md': '# Secret plan\n\n[Guide](../guide.md) [Home](../README.md)\n',
+    'internal/other.md': '# Other secret\n\n[Plan](plan.md)\n'
+  }
+  for (const [rel, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
+    fs.writeFileSync(path.join(dir, rel), content)
+  }
+  const cfg = loadConfig(dir)
+  const staging = stageContent(cfg, ingestGitbook(cfg))
+  const staged = (rel) => fs.readFileSync(path.join(staging, rel), 'utf8')
+  assert.match(staged('guide.md'), /^backlinks: \[\{"text":"Home","link":"\/"\}\]$/m)
+  assert.ok(!staged('guide.md').includes('Secret'))
+  assert.ok(!staged('index.md').includes('Secret'))
+  // Inside the gated section, pages under the same rule do see each other.
+  assert.match(staged('internal/plan.md'), /^backlinks: .*Other secret/m)
+  assert.match(staged('internal/plan.md'), /^graph: .*"Guide"/m)
 })

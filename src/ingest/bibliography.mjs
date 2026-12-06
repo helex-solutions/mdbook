@@ -228,8 +228,18 @@ export function applyBibliography(text, bib) {
   const list = order
     .map((key) => `<li id="${anchor(key)}">${formatEntry(bib.entries.get(key))}</li>`)
     .join('\n')
+  const block = `<ol class="mdbook-references">\n${list}\n</ol>`
+  // A page that already has a heading with the bibliography's title gets the
+  // list under that heading — a second heading of the same name would only
+  // repeat it. No explicit id on ours: the page may own `#references` already.
+  const title = bib.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const own = new RegExp(`^(#{1,6})[ \\t]+${title}[ \\t]*(\\{[^}\\n]*\\})?[ \\t]*$`, 'im')
+  let placed = false
+  const body = mapProse(out, (prose) =>
+    placed ? prose : prose.replace(own, (heading) => ((placed = true), `${heading}\n\n${block}\n`))
+  )
   return {
-    text: `${out.trimEnd()}\n\n## ${bib.title} {#references}\n\n<ol class="mdbook-references">\n${list}\n</ol>\n`,
+    text: placed ? body : `${out.trimEnd()}\n\n## ${bib.title}\n\n${block}\n`,
     unknown: [...unknown]
   }
 }
