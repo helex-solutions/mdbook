@@ -8,12 +8,17 @@
 // A plugin is a folder with an `index.mjs` whose default export may define:
 //
 //   name                     the folder name
+//   content(text, ctx)       build: rewrite a page's Markdown (its body, without
+//                            frontmatter) before anything else reads it; ctx adds
+//                            { page, pages, shared, warn } — `pages` is every
+//                            page as { dest, link, names, lang, mount }
 //   markdown(md, ctx)        build: add markdown-it rules
 //   theme: './theme.mjs'     browser: a module, relative to the folder, whose
 //                            default export is { slots?, onPage? }
 //   clientOptions(options)   build: the part of the options the browser may see
 //   serve(ctx)               `mdbook serve` only: returns the handler for
-//                            /_plugin/<name>/…
+//                            /_plugin/<name>/…; ctx adds { auth, store, log }
+//                            (see src/plugin-store.mjs)
 //
 // `ctx` is { name, options, base }. A plugin imports nothing from `src/`: these
 // hooks are the whole interface. With every switch off, no plugin code is
@@ -22,6 +27,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import yaml from 'js-yaml'
+import { createStore } from './plugin-store.mjs'
 
 export const PLUGINS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'plugins')
 
@@ -127,11 +133,20 @@ export function markdownHooks(plugins = [], base = '/') {
 }
 
 // Handlers for `mdbook serve`: { name: async (req, res, ctx) => … }.
-export async function serveHandlers(loaded = [], { base = '/', log = () => {} } = {}) {
+export async function serveHandlers(loaded = [], { base = '/', log = () => {}, dataDir = null, auth = false } = {}) {
   const handlers = {}
   for (const p of loaded) {
     if (typeof p.plugin.serve !== 'function') continue
-    const handler = await p.plugin.serve({ name: p.name, options: p.options, base, log })
+    const handler = await p.plugin.serve({
+      name: p.name,
+      options: p.options,
+      base,
+      log,
+      // Whether the site has sign-in at all: without it no reader has a name.
+      auth: Boolean(auth),
+      // A folder of its own per plugin; created on the first write.
+      store: dataDir ? createStore(path.join(dataDir, p.name)) : null
+    })
     if (typeof handler === 'function') handlers[p.name] = handler
   }
   return handlers

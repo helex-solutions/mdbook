@@ -1,0 +1,12 @@
+.mdbook-math.is-display {
+  margin: 16px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+}
+.mdbook-math .katex {
+  font-size: 1.1em;
+}
+.mdbook-math .katex-display {
+  margin: 0;
+}

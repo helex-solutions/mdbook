@@ -222,6 +222,20 @@ function resolveFile(dist, route) {
   return null
 }
 
+// Every address under which the access rules know the page a route resolves to.
+// A folder's index page answers at `/folder` as well as `/folder/`, but a rule
+// such as `folder/**` (and the manifest's own key for the page) matches only
+// the form with the slash. Access is therefore checked for both, or the shorter
+// address would hand a gated section's landing page to anyone signed in.
+export function accessRoutes(dist, route) {
+  if (route === '/' || route.endsWith('/') || path.extname(route)) return [route]
+  const file = resolveFile(dist, route)
+  if (file && path.basename(file) === 'index.html' && path.resolve(file) === path.resolve(dist, '.' + route, 'index.html')) {
+    return [route, route + '/']
+  }
+  return [route]
+}
+
 export const PLUGIN_PREFIX = '/_plugin/'
 const PLUGIN_BODY_LIMIT = 1024 * 1024
 
@@ -540,8 +554,22 @@ export function createHandler({ dist, base = '/', acl = null, auth = null, codec
       }
       return Buffer.concat(chunks)
     }
+    // A page named by the browser -> its canonical route, or null when it is
+    // not a page of the built site or this reader may not open it. A plugin
+    // that keeps anything per page must go through this: the site-wide check
+    // above admits a reader to the site, not to every page on it.
+    const canRead = (page) => {
+      let r = typeof page === 'string' ? page : ''
+      if (!r.startsWith('/') || r.length > 512 || r.includes('\\') || r.includes('\0') || /(^|\/)\.\.?(\/|$)/.test(r)) return null
+      r = r.replace(/\.html$/i, '').replace(/\/index$/, '/')
+      if (r.length > 1) r = r.replace(/\/+$/, '')
+      const file = resolveFile(dist, r)
+      if (!file || !file.endsWith('.html')) return null
+      if (auth && !accessRoutes(dist, r).every((x) => isAllowed(requirementFor(acl, x), session))) return null
+      return r
+    }
     try {
-      await handle(req, res, { path: '/' + rest.join('/'), url, session, json, readBody })
+      await handle(req, res, { path: '/' + rest.join('/'), url, session, json, readBody, canRead })
       access(req, res, res.statusCode, session?.name, `plugin-${name}`)
     } catch (err) {
       if (!err?.status) console.error(err)
@@ -579,7 +607,9 @@ export function createHandler({ dist, base = '/', acl = null, auth = null, codec
         return await handlePdf(req, res, route, url, session)
       }
 
-      const requirement = auth ? requirementFor(acl, route) : 'public'
+      // The strictest requirement among the addresses this page answers to.
+      const requirements = auth ? accessRoutes(dist, route).map((r) => requirementFor(acl, r)) : ['public']
+      const requirement = requirements.find((r) => !isAllowed(r, session)) ?? requirements[0]
       if (!isAllowed(requirement, session)) {
         if (!session) {
           // Anonymous: browsers are sent to sign in; API-style callers get 401.
@@ -667,7 +697,12 @@ export async function serveSite(projectRoot, overrides = {}) {
   if (cfg.pdf) {
     log(`pdf: export via ${pc.dim(cfg.pdf.server)} (theme ${cfg.pdf.theme}, scope [${cfg.pdf.scope.join(', ')}])`)
   }
-  const plugins = await serveHandlers(await loadPlugins(cfg.plugins), { base: cfg.site.base, log })
+  const plugins = await serveHandlers(await loadPlugins(cfg.plugins), {
+    base: cfg.site.base,
+    log,
+    dataDir: cfg.data,
+    auth: Boolean(auth)
+  })
   if (Object.keys(plugins).length) log(`plugins: routes for ${Object.keys(plugins).join(', ')} under ${PLUGIN_PREFIX}`)
   const handler = createHandler({
     plugins,
