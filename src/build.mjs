@@ -485,9 +485,12 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
         }
       }
       // Images beside the page that it shows, copied as the page says where they are.
-      if (f.src) {
+      // A page a plugin added has no file of its own: its images are found as
+      // if it were at its path in the project.
+      const imageDir = f.src ? path.dirname(f.src) : f.plugin ? path.join(cfg.projectRoot, path.dirname(f.dest)) : null
+      if (imageDir) {
         text = copyPageImages(text, {
-          srcDir: path.dirname(f.src),
+          srcDir: imageDir,
           stagedDir: path.dirname(dest),
           root: cfg.projectRoot,
           staging,

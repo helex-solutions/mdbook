@@ -11,7 +11,8 @@
 // `sidebar: true` adds the page at the end of its language's sidebar; without
 // it the page is reached by links only. From then on it is a page like any
 // other: access rules, search, links, PDF and every plugin's `content` hook
-// apply to it.
+// apply to it. A relative image is found as if the page were a file at `path`
+// in the project.
 //
 // A page that would replace a page of the site, or another plugin's, fails the
 // build: one of them would silently disappear.
@@ -62,7 +63,7 @@ export async function addPluginPages(model, plugins, { base = '/', describe, rea
       const key = page.path.toLowerCase()
       if (taken.has(key)) throw new Error(`${what} is already a page of ${taken.get(key)}; choose another path.`)
       taken.set(key, `plugin "${p.name}"`)
-      model.contentFiles.push({ dest: page.path, content: page.content, lang, ...(page.title ? { title: String(page.title) } : {}) })
+      model.contentFiles.push({ dest: page.path, content: page.content, lang, plugin: p.name, ...(page.title ? { title: String(page.title) } : {}) })
       if (page.sidebar) addToSidebar(model, lang, page, p.name, warn)
       added.push({ plugin: p.name, dest: page.path })
     }

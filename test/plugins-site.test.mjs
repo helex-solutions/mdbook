@@ -83,7 +83,7 @@ test('plugin pages: added as pages, with a sidebar entry when asked', async () =
     ])
   ])
   assert.deepEqual(added.map((a) => a.dest), ['glossary.md', 'lt/zodynas.md', 'hidden/index.md'])
-  assert.deepEqual(m.contentFiles.at(-2), { dest: 'lt/zodynas.md', content: '# Žodynas\n', lang: 'lt', title: 'Žodynas' })
+  assert.deepEqual(m.contentFiles.at(-2), { dest: 'lt/zodynas.md', content: '# Žodynas\n', lang: 'lt', plugin: 'gloss', title: 'Žodynas' })
   assert.deepEqual(m.sidebars.en.at(-1), { text: 'Glossary', link: '/glossary' })
   assert.deepEqual(m.sidebars.lt, [{ text: 'Žodynas', link: '/lt/zodynas' }])
   assert.equal(m.sidebars.en.length, 2, 'a page without sidebar: true is not in the sidebar')
@@ -148,4 +148,25 @@ test('plugin pages: the hook sees every page with its access, and may be async',
   const all = fs.readFileSync(path.join(cfg.build.staging, 'all.md'), 'utf8')
   assert.match(all, /- Home/)
   assert.ok(!all.includes('Answer key'), 'the public list leaves the gated page out')
+})
+
+test('plugin pages: a relative image is found from the page\'s path; prerequisites work both ways', async () => {
+  const png = fs.readFileSync(new URL('../docs/assets/mdbook-hl7lt.png', import.meta.url))
+  const dir = site({
+    '.mdbook/config.yml': 'site:\n  title: T\n',
+    'README.md': '# Home\n',
+    'SUMMARY.md': '* [Home](README.md)\n* [Code](guide/code.md)\n',
+    'guide/code.md': '# Code\n'
+  })
+  fs.mkdirSync(path.join(dir, 'guide/img'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'guide/img/chart.png'), png)
+  const cfg = loadConfig(dir)
+  const m = ingestGitbook(cfg)
+  await addPluginPages(m, [withPages('g', [{ path: 'guide/terms.md', content: '---\nprerequisites: [code.md]\n---\n\n# Terms\n\n![Chart](img/chart.png)\n' }])], {
+    describe: pageDescriber(cfg).describe
+  })
+  const staging = stageContent(cfg, m, {}, [])
+  assert.ok(fs.existsSync(path.join(staging, 'guide/img/chart.png')))
+  assert.match(fs.readFileSync(path.join(staging, 'guide/terms.md'), 'utf8'), /prerequisiteLinks: \{"before":\[\{"text":"Code","link":"\/guide\/code"\}\]\}/)
+  assert.match(fs.readFileSync(path.join(staging, 'guide/code.md'), 'utf8'), /prerequisiteLinks: .*"next":\[\{"text":"Terms","link":"\/guide\/terms"\}\]/)
 })

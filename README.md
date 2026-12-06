@@ -1620,7 +1620,8 @@ run in the order of `plugins/plugins.yml`.
 **Pages a plugin adds.** `path` is where the page lands, as for a page of the site
 (`lt/glossary.md` for a page in a second language); `sidebar: true` adds it at the end of
 its language's sidebar, otherwise it is reached by links. From then on it is an ordinary
-page: access rules, search, links, PDF and every plugin's `content` hook apply. A page that
+page: access rules, search, links, prerequisites, PDF and every plugin's `content` hook
+apply, and a relative image or link is read from its `path`. A page that
 would replace a page of the site or another plugin's fails the build, compared without
 case; so does a path outside the site or under `public/`, `assets/` or a folder starting
 with `.` or `_`. A plugin that lists pages on a public page should leave out those whose
