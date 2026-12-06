@@ -134,7 +134,7 @@ test('engine: the response follows the questionnaire, in the chosen language, wi
 test('engine: what it cannot draw or compute is reported, not guessed', () => {
   const warnings = []
   const m = toModel(
-    { resourceType: 'Questionnaire', item: [{ linkId: 'q', type: 'quantity' }, { linkId: 'v', type: 'choice', answerValueSet: 'http://x' }, { linkId: 'v' , type: 'string' }, score('s', '%resource.item.count()')] },
+    { resourceType: 'Questionnaire', item: [{ linkId: 'q', type: 'quantity' }, { linkId: 'v', type: 'choice', answerValueSet: 'http://x' }, { linkId: 'v' , type: 'string' }, score('s', '%resource.item.answer.value.ofType(Coding).count()')] },
     { scores: { other: {} } },
     (w) => warnings.push(w)
   )

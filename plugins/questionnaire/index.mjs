@@ -342,6 +342,11 @@ export default {
         let id = b.id || `q${order}`
         while (used.has(id)) id += '-2'
         used.add(id)
+        if (b.graded) {
+          const first = b.model.scores[0]
+          if (!first) ctx.warn('questionnaire: marked graded, but it has no score; nothing reaches the results')
+          else if (first.max === undefined) ctx.warn(`questionnaire: marked graded, but its score "${first.id}" has no maximum; the results show the value alone. Set max in the scores file`)
+        }
         ctx.keep(keyOf(linkFromDest(ctx.page.dest), id), { model: b.model, ...(b.graded ? { graded: true } : {}) })
         const json = JSON.stringify(b.model)
         const mark = '`'.repeat(Math.max(4, ...[...json.matchAll(/`+/g)].map((m) => m[0].length + 1)))
@@ -469,8 +474,10 @@ export default {
           return mine && mine.at === record.at ? { ...doc, responses: { ...doc.responses, [session.sub]: { ...mine, forward: sent } } } : undefined
         })
       }
-      if (at.entry.graded && scores.length) {
-        const first = scores[0]
+      // The questionnaire's first score, and only when it is valid: never
+      // another score standing in for it.
+      const first = at.entry.graded ? scores.find((r) => r.id === model.scores[0]?.id) : null
+      if (first) {
         await events.emit('score', {
           source: 'questionnaire',
           page: at.route,
