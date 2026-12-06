@@ -715,7 +715,9 @@ export async function serveSite(projectRoot, overrides = {}) {
   }
   // A site's own plugins run from a copy that can reach mdbook's dependencies;
   // the project folder may be read-only, so the copy goes to the temp folder.
-  const placed = placeSitePlugins(cfg.plugins, path.join(os.tmpdir(), `mdbook-plugins-${process.pid}`))
+  const placed = cfg.plugins.some((p) => p.local)
+    ? placeSitePlugins(cfg.plugins, fs.mkdtempSync(path.join(os.tmpdir(), 'mdbook-plugins-')))
+    : cfg.plugins
   const plugins = await serveHandlers(await loadPlugins(placed), {
     base: cfg.site.base,
     log,

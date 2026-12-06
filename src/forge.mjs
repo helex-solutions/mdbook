@@ -10,12 +10,16 @@
 //                       from Forgejo Actions or Woodpecker running for codeberg.org
 //   other Forgejo/Gitea a self-hosted instance has no fixed Pages host: null
 //
-// Forgejo and Gitea runners also set GITHUB_ACTIONS and GITHUB_REPOSITORY, so
-// GitHub is recognised by GITHUB_SERVER_URL, not by those two alone. Older
-// GitHub runners did not always set GITHUB_SERVER_URL; unset means github.com.
+// Forgejo and Gitea runners may also set GITHUB_ACTIONS and GITHUB_REPOSITORY,
+// so GitHub is recognised by its server URL and by FORGEJO_ACTIONS being unset,
+// not by those two alone. Unset GITHUB_SERVER_URL on GitHub means github.com.
 export function forgeTarget(env = process.env) {
-  const gh = env.GITHUB_ACTIONS === 'true' && env.GITHUB_REPOSITORY?.includes('/')
-  const server = hostOf(env.GITHUB_SERVER_URL || (gh ? 'https://github.com' : ''))
+  // Forgejo Runner v7+ documents FORGEJO_ACTIONS, FORGEJO_SERVER_URL and
+  // FORGEJO_REPOSITORY; earlier runners set only the GITHUB_* names.
+  const forgejo = env.FORGEJO_ACTIONS === 'true'
+  const repoName = (forgejo && env.FORGEJO_REPOSITORY) || env.GITHUB_REPOSITORY
+  const gh = (forgejo || env.GITHUB_ACTIONS === 'true') && Boolean(repoName?.includes('/'))
+  const server = hostOf((forgejo && env.FORGEJO_SERVER_URL) || env.GITHUB_SERVER_URL || (gh && !forgejo ? 'https://github.com' : ''))
 
   if (env.GITLAB_CI === 'true' && env.CI_PAGES_URL) {
     try {
@@ -27,14 +31,14 @@ export function forgeTarget(env = process.env) {
   }
 
   if (gh && server === 'github.com') {
-    const [owner, name] = env.GITHUB_REPOSITORY.split('/')
+    const [owner, name] = repoName.split('/')
     const userPage = name.toLowerCase() === `${owner.toLowerCase()}.github.io`
     return { forge: 'github', origin: `https://${owner.toLowerCase()}.github.io`, base: userPage ? '/' : `/${name}/` }
   }
 
   // Forgejo Actions (GITHUB_* as above) or Woodpecker (CI_REPO_*, CI_FORGE_URL).
   const repo = gh
-    ? env.GITHUB_REPOSITORY.split('/')
+    ? repoName.split('/')
     : env.CI === 'woodpecker' && env.CI_REPO_OWNER && env.CI_REPO_NAME
       ? [env.CI_REPO_OWNER, env.CI_REPO_NAME]
       : null

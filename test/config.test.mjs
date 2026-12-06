@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { resolveBase, resolveSiteUrl, applySpaceConfig, loadConfig } from '../src/config.mjs'
 
-const ENV_KEYS = ['GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'GITHUB_SERVER_URL', 'GITLAB_CI', 'CI_PAGES_URL', 'CI', 'MDBOOK_BASE']
+const ENV_KEYS = ['GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'GITHUB_SERVER_URL', 'FORGEJO_ACTIONS', 'FORGEJO_REPOSITORY', 'FORGEJO_SERVER_URL', 'GITLAB_CI', 'CI_PAGES_URL', 'CI', 'CI_FORGE_URL', 'MDBOOK_BASE']
 const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]))
 
 afterEach(() => {

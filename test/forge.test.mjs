@@ -34,3 +34,10 @@ test('forgeTarget: GitLab reads CI_PAGES_URL as GitLab computed it', () => {
   assert.deepEqual(forgeTarget({ GITLAB_CI: 'true', CI_PAGES_URL: 'https://docs.example.org' }), { forge: 'gitlab', origin: 'https://docs.example.org', base: '/' })
   assert.equal(forgeTarget({ GITLAB_CI: 'true' }), null)
 })
+
+test('forgeTarget: Forgejo Runner v7 names; FORGEJO_ACTIONS is never taken for GitHub', () => {
+  const env = { FORGEJO_ACTIONS: 'true', FORGEJO_REPOSITORY: 'acme/docs', FORGEJO_SERVER_URL: 'https://codeberg.org' }
+  assert.equal(forgeTarget(env).origin, 'https://acme.codeberg.page')
+  assert.equal(forgeTarget({ FORGEJO_ACTIONS: 'true', FORGEJO_REPOSITORY: 'acme/docs' }), null)
+  assert.equal(forgeTarget({ ...env, FORGEJO_SERVER_URL: 'https://git.example.org', GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'acme/docs' }), null)
+})

@@ -1648,9 +1648,10 @@ A plugin can live in the site's repository instead of in mdbook: a folder
   mdbook itself depends on (`vue` in a theme file, `js-yaml`, `markdown-it`). It runs from a
   copy placed beside those: under `.mdbook/.cache/` at build, in the temp folder under
   `mdbook serve`. Anything else it needs goes in its own `node_modules`.
-- `mdbook serve` reads the plugin from the project folder too, so a site plugin with a
-  `serve` hook must be deployed with the site's `.mdbook/` folder, not only with the built
-  site. If the folder is missing, the server stops at start with "unknown plugin".
+- `mdbook serve` reads `.mdbook/config.yml` and every site plugin it names from the project
+  folder, whatever hooks the plugin has. Where the server runs, deploy the `.mdbook/plugins/`
+  folder with the config, not only the built site; if a named plugin's folder is missing, the
+  server stops at start with "unknown plugin".
 - It is the site's own code and runs with the build's and the server's rights: review it as
   you would a build script.
 

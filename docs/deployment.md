@@ -152,6 +152,10 @@ The GitHub Action can rsync the built site to the server after a build:
 
 A content-only update needs no restart: `serve` reads files per request.
 
+The Action syncs the built site only. A site with plugins of its own
+(`.mdbook/plugins/`) must also have that folder, beside `.mdbook/config.yml`, on the server:
+`mdbook serve` loads every plugin the config names and stops if one is missing.
+
 ## Other forges: GitLab, Codeberg, Forgejo, Woodpecker
 
 The mdbook command and the image do not depend on GitHub; only the Action does. On any
@@ -168,9 +172,13 @@ it ([`src/forge.mjs`](../src/forge.mjs)):
 | Forgejo Actions or Woodpecker, on codeberg.org | `/<repo>/`, or `/` for a repo named `pages` | `https://<owner>.codeberg.page/<repo>/` |
 | Forgejo or Gitea on your own host | `/` | none: set `site.url` (and `site.base`) |
 
+The guess for GitLab and Codeberg comes with the release after v1.14.0 (written as
+`1.15.0` in the recipes below); with an older image, give the base path yourself
+(`--base /<repo>/`), or the site is built for `/`.
+
 A `CNAME` file wins over the guess, as before; `site.base`, `--base` and `MDBOOK_BASE`
-win over everything. These recipes were checked by running their build step in the image
-locally, with each CI's variables set; none has been run on the forge itself yet.
+win over everything. Only the build step of these recipes has been run, in the image on a
+workstation with each CI's variables set by hand; none has been run on the forge itself yet.
 Forgejo runners set `GITHUB_ACTIONS` and `GITHUB_REPOSITORY` too, so
 GitHub is told apart by `GITHUB_SERVER_URL`.
 
@@ -180,7 +188,7 @@ GitHub is told apart by `GITHUB_SERVER_URL`.
 ```yaml
 pages:
   image:
-    name: ghcr.io/helex-solutions/mdbook:1.14.0
+    name: ghcr.io/helex-solutions/mdbook:1.15.0
     entrypoint: [""]          # the image's own entrypoint starts the server
   script:
     - mdbook build --project . --out public
@@ -203,7 +211,7 @@ on: { push: { branches: [main] } }
 jobs:
   site:
     runs-on: docker
-    container: { image: ghcr.io/helex-solutions/mdbook:1.14.0, options: --user root }
+    container: { image: ghcr.io/helex-solutions/mdbook:1.15.0, options: --user root }
     steps:
       - uses: actions/checkout@v4
       - run: mdbook build --project . --out public
@@ -224,7 +232,7 @@ been tried on a live Forgejo instance.
 ```yaml
 steps:
   - name: site
-    image: ghcr.io/helex-solutions/mdbook:1.14.0
+    image: ghcr.io/helex-solutions/mdbook:1.15.0
     commands:
       - mdbook build --project . --out public
 ```

@@ -6,7 +6,8 @@
 //   { path: 'glossary.md', content: '# Glossary\n…', title?, lang?, sidebar? }
 //
 // `path` is where the page lands in the site, as a site's own page would
-// (`lt/glossary.md` for a page in Lithuanian on a multilingual site).
+// (`lt/glossary.md` for a page in Lithuanian on a multilingual site); its
+// language follows from the path, as for the site's own pages.
 // `sidebar: true` adds the page at the end of its language's sidebar; without
 // it the page is reached by links only. From then on it is a page like any
 // other: access rules, search, links, PDF and every plugin's `content` hook
@@ -57,10 +58,7 @@ export async function addPluginPages(model, plugins, { base = '/', describe, rea
       const bad = checkPagePath(page?.path)
       if (bad) throw new Error(`${what} ${bad}.`)
       if (typeof page.content !== 'string') throw new Error(`${what} has no content.`)
-      const lang = page.lang || model.defaultLang
-      if (model.langs?.length && !model.langs.includes(lang)) {
-        throw new Error(`${what}: language "${lang}" is not one of the site's (${model.langs.join(', ')}).`)
-      }
+      const lang = langOf(page, model, what)
       const key = page.path.toLowerCase()
       if (taken.has(key)) throw new Error(`${what} is already a page of ${taken.get(key)}; choose another path.`)
       taken.set(key, `plugin "${p.name}"`)
@@ -72,10 +70,25 @@ export async function addPluginPages(model, plugins, { base = '/', describe, rea
   return added
 }
 
+// A page's language is in its path, as for the site's own pages: `lt/x.md` is
+// Lithuanian when `lt` is one of the site's languages, anything else is in
+// the default one. `lang`, when given, must agree.
+function langOf(page, model, what) {
+  const first = page.path.split('/')[0]
+  const fromPath = model.langs?.includes(first) && first !== model.defaultLang && page.path.includes('/') ? first : model.defaultLang
+  if (page.lang && page.lang !== fromPath) {
+    throw new Error(
+      `${what}: lang "${page.lang}" does not match the path` +
+        (model.langs?.includes(page.lang) && page.lang !== model.defaultLang ? ` (a page in "${page.lang}" goes under ${page.lang}/).` : ` (a page there is in "${fromPath}").`)
+    )
+  }
+  return fromPath
+}
+
 function addToSidebar(model, lang, page, name, warn) {
   const items = model.sidebars?.[lang]
   const text = page.title || page.content.match(/^#\s+(.+?)\s*$/m)?.[1] || path.posix.basename(page.path, '.md')
-  const link = '/' + page.path.replace(/(^|\/)(index|README)\.md$/i, '$1').replace(/\.md$/, '')
+  const link = '/' + page.path.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
   if (Array.isArray(items)) items.push({ text, link })
   else warn(`plugin ${name}: ${page.path}: this site has no sidebar for "${lang}"; the page is reached by links only`)
 }

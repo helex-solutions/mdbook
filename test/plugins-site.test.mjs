@@ -78,7 +78,7 @@ test('plugin pages: added as pages, with a sidebar entry when asked', async () =
   const added = await addPluginPages(m, [
     withPages('gloss', [
       { path: 'glossary.md', content: '# Glossary\n', sidebar: true },
-      { path: 'lt/zodynas.md', content: '# Žodynas\n', lang: 'lt', title: 'Žodynas', sidebar: true },
+      { path: 'lt/zodynas.md', content: '# Žodynas\n', title: 'Žodynas', sidebar: true },
       { path: 'hidden/index.md', content: '# Only by link\n' }
     ])
   ])
@@ -112,7 +112,9 @@ test('plugin pages: a path outside the site or in a reserved folder fails', asyn
   }
   assert.equal(checkPagePath('guide/glossary.md'), null)
   await assert.rejects(addPluginPages(model(), [withPages('a', [{ path: 'x.md', content: 1 }])]), /has no content/)
-  await assert.rejects(addPluginPages(model(), [withPages('a', [{ path: 'x.md', content: '', lang: 'de' }])]), /language "de"/)
+  await assert.rejects(addPluginPages(model(), [withPages('a', [{ path: 'x.md', content: '', lang: 'lt' }])]), /goes under lt\//)
+  await assert.rejects(addPluginPages(model(), [withPages('a', [{ path: 'lt/x.md', content: '', lang: 'en' }])]), /a page there is in "lt"/)
+  await assert.rejects(addPluginPages(model(), [withPages('a', [{ path: 'x.md', content: '', lang: 'de' }])]), /does not match/)
   await assert.rejects(addPluginPages(model(), [withPages('a', 'nope')]), /must return a list/)
 })
 
