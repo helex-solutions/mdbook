@@ -11,6 +11,9 @@
 #
 # Each name here is a folder beside this file. Adding a plugin means adding the
 # folder and a line here; the test suite fails if the two disagree.
+# The order is the order their hooks run in. `grading` must stay after
+# `wikilinks`: an embed can bring a graded quiz onto a page, and its answer key
+# has to be taken out there too.
 plugins:
   http-run: false
   quiz: false
@@ -18,3 +21,5 @@ plugins:
   wikilinks: false
   feedback: false
   comments: false
+  questionnaire: false
+  grading: false

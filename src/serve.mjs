@@ -9,7 +9,7 @@
 //     Safe only when nothing reaches this process except through that gateway.
 //
 // Without an `auth:` config this is a plain static server.
-import { loadPlugins, serveHandlers } from './plugins.mjs'
+import { loadPlugins, serveHandlers, PRIVATE_DIR } from './plugins.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
@@ -220,6 +220,13 @@ function resolveFile(dist, route) {
     if (fs.existsSync(c) && fs.statSync(c).isFile()) return c
   }
   return null
+}
+
+// True for a route that leads into the folder plugins keep server-only data in.
+export function isPrivatePath(dist, route) {
+  const safe = path.normalize(String(route)).replace(/^([/\\.])+/, '')
+  const first = path.relative(dist, path.join(dist, safe)).split(path.sep)[0]
+  return first.toLowerCase() === PRIVATE_DIR
 }
 
 // Every address under which the access rules know the page a route resolves to.
@@ -595,6 +602,14 @@ export function createHandler({ dist, base = '/', acl = null, auth = null, codec
 
       if (isPluginRoute) return await handlePlugin(req, res, route, url, session)
 
+      // What plugins kept for the server at build time is never a file to fetch.
+      // Judged by the file the route resolves to, so no spelling of the path
+      // (case, doubled slashes, dot segments) gets around it.
+      if (isPrivatePath(dist, route)) {
+        access(req, res, 404, session?.name, 'private')
+        return send(res, 404, 'not found')
+      }
+
       if (auth && AUTH_ENDPOINTS.has(route.replace(/\/$/, ''))) {
         return await handleAuth(req, res, new URL(route.replace(/\/$/, '') + url.search, 'http://internal'), session)
       }
@@ -701,6 +716,7 @@ export async function serveSite(projectRoot, overrides = {}) {
     base: cfg.site.base,
     log,
     dataDir: cfg.data,
+    dist,
     auth: Boolean(auth)
   })
   if (Object.keys(plugins).length) log(`plugins: routes for ${Object.keys(plugins).join(', ')} under ${PLUGIN_PREFIX}`)

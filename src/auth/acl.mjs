@@ -163,3 +163,13 @@ export function isSearchable(access, siteDefault) {
 // Prefix of the generated search-index chunk, pinned in acl.json so the chunk's
 // requirement is the site default whatever else the rules say.
 export const SEARCH_INDEX_PREFIX = '/assets/chunks/@localSearchIndex'
+
+// True when everyone who meets `page` also meets `target`: text of the target
+// may then be shown on the page without reaching anyone new.
+export function coversAudience(target, page) {
+  if (!target || target === 'public') return true
+  if (!page || page === 'public') return false
+  if (target === 'authenticated') return true
+  if (page === 'authenticated') return false
+  return page.every((r) => target.includes(r))
+}

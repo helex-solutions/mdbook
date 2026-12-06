@@ -10,15 +10,16 @@
 //   name                     the folder name
 //   content(text, ctx)       build: rewrite a page's Markdown (its body, without
 //                            frontmatter) before anything else reads it; ctx adds
-//                            { page, pages, shared, warn } — `pages` is every
-//                            page as { dest, link, names, lang, mount }
+//                            { page, pages, shared, warn, readFile, bodyOf,
+//                            mayInclude, keep } — `pages` is every page as
+//                            { dest, link, names, aliases, access, lang, mount }
 //   markdown(md, ctx)        build: add markdown-it rules
 //   theme: './theme.mjs'     browser: a module, relative to the folder, whose
 //                            default export is { slots?, onPage? }
 //   clientOptions(options)   build: the part of the options the browser may see
 //   serve(ctx)               `mdbook serve` only: returns the handler for
-//                            /_plugin/<name>/…; ctx adds { auth, store, log }
-//                            (see src/plugin-store.mjs)
+//                            /_plugin/<name>/…; ctx adds { auth, store, log,
+//                            kept, events } (see src/plugin-store.mjs)
 //
 // `ctx` is { name, options, base }. A plugin imports nothing from `src/`: these
 // hooks are the whole interface. With every switch off, no plugin code is
@@ -28,6 +29,10 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import yaml from 'js-yaml'
 import { createStore } from './plugin-store.mjs'
+
+// Folder of the built site for what plugins keep for the server (ctx.keep).
+// `mdbook serve` never serves it.
+export const PRIVATE_DIR = '_private'
 
 export const PLUGINS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'plugins')
 
@@ -133,8 +138,31 @@ export function markdownHooks(plugins = [], base = '/') {
 }
 
 // Handlers for `mdbook serve`: { name: async (req, res, ctx) => … }.
-export async function serveHandlers(loaded = [], { base = '/', log = () => {}, dataDir = null, auth = false } = {}) {
+export async function serveHandlers(loaded = [], { base = '/', log = () => {}, dataDir = null, auth = false, dist = null } = {}) {
   const handlers = {}
+  // One plugin telling the others that something happened (a score was
+  // recorded). A listener that throws does not undo what the teller did.
+  const listeners = new Map()
+  const events = {
+    on: (event, fn) => listeners.set(event, [...(listeners.get(event) || []), fn]),
+    emit: async (event, data) => {
+      for (const fn of listeners.get(event) || []) {
+        try {
+          await fn(data)
+        } catch (e) {
+          log(`plugin event "${event}": ${e?.message || e}`)
+        }
+      }
+    }
+  }
+  const keptOf = (name) => {
+    if (!dist) return {}
+    try {
+      return JSON.parse(fs.readFileSync(path.join(dist, PRIVATE_DIR, `${name}.json`), 'utf8'))
+    } catch {
+      return {}
+    }
+  }
   for (const p of loaded) {
     if (typeof p.plugin.serve !== 'function') continue
     const handler = await p.plugin.serve({
@@ -142,6 +170,9 @@ export async function serveHandlers(loaded = [], { base = '/', log = () => {}, d
       options: p.options,
       base,
       log,
+      // What the plugin kept at build time (ctx.keep in the content hook).
+      kept: keptOf(p.name),
+      events,
       // Whether the site has sign-in at all: without it no reader has a name.
       auth: Boolean(auth),
       // A folder of its own per plugin; created on the first write.

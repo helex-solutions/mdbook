@@ -22,8 +22,10 @@ import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
 import { expandConceptMatrices } from './ingest/concept-matrix.mjs'
 import { loadOpenapiSpecs, authFromSchemes } from './ingest/openapi.mjs'
 import { expandOpenapi } from './ingest/openapi-render.mjs'
+import yaml from 'js-yaml'
 import {
   resolveAccess,
+  coversAudience,
   readAccessFrontmatter,
   buildAclManifest,
   isSearchable,
@@ -31,7 +33,7 @@ import {
 } from './auth/acl.mjs'
 import { normalizeAccess } from './auth/config.mjs'
 import { buildPdfManifest } from './pdf/manifest.mjs'
-import { loadPlugins, configSource, themeSource } from './plugins.mjs'
+import { loadPlugins, configSource, themeSource, PRIVATE_DIR } from './plugins.mjs'
 import { pdfBundle } from './pdf/config.mjs'
 import { fetchThemes } from './pdf/client.mjs'
 
@@ -172,6 +174,31 @@ export function dependencyRoot() {
   }
 }
 
+// `aliases:` of a page's frontmatter: a list, or one name.
+export function readAliases(text) {
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text || '')
+  if (!fm || !/^aliases\s*:/m.test(fm[1])) return []
+  try {
+    const v = yaml.load(fm[1])?.aliases
+    return (Array.isArray(v) ? v : v == null ? [] : [v]).map((a) => String(a).trim()).filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+// What plugins kept for the server (ctx.keep): one file per plugin, in a folder
+// of the built site that `mdbook serve` refuses to serve. A static host would
+// serve it like any file, so a plugin keeps there only what is useless without
+// the server — and says so in its own documentation.
+export function writePluginPrivate(out, kept = {}) {
+  const dir = path.join(out, PRIVATE_DIR)
+  fs.rmSync(dir, { recursive: true, force: true })
+  const names = Object.keys(kept).filter((n) => Object.keys(kept[n]).length)
+  if (!names.length) return
+  fs.mkdirSync(dir, { recursive: true })
+  for (const n of names) fs.writeFileSync(path.join(dir, `${n}.json`), JSON.stringify(kept[n]))
+}
+
 // Exported for tests: staging is where a page's access is resolved and where the
 // search-index decision is made, so the rule is exercised without a full build.
 export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
@@ -229,6 +256,7 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
   // description of every page (see src/plugins.mjs).
   const contentHooks = plugins.filter((p) => typeof p.plugin?.content === 'function')
   const pluginWarnings = []
+  const pluginPrivate = (cfg.pluginPrivate = {})
   const rawText = (f) => f.content ?? (f.src?.endsWith('.md') ? fs.readFileSync(f.src, 'utf8') : '')
   let pluginPages = null
   const describePages = () =>
@@ -243,6 +271,10 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
           link: linkOf(f.dest),
           lang: f.lang || null,
           mount: f.mount ?? null,
+          // Other names the page answers to, from `aliases:` in its frontmatter.
+          aliases: readAliases(rawText(f)),
+          // Who may read it: 'public', 'authenticated' or a list of roles.
+          access: accessOfFile(f, rawText(f)),
           names: [
             f.title,
             h1?.replace(/[*_`]/g, ''),
@@ -251,6 +283,24 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
           ].filter((n) => n && !/^(index|readme|\.)$/i.test(n))
         }
       })
+  const accessOfFile = (f, text) =>
+    aclOpts
+      ? resolveAccess(f.dest, { pageAccess: normalizeAccess(f.access) || readAccessFrontmatter(text), ...aclOpts })
+      : 'public'
+  const fileByDest = new Map(model.contentFiles.map((f) => [f.dest, f]))
+  const bodyOf = (dest) => {
+    const f = fileByDest.get(dest)
+    return f ? rawText(f).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '') : null
+  }
+  // A file beside the page (or under the project), for a plugin that draws
+  // something from a data file. Never outside the project folder.
+  const readBeside = (f, rel) => {
+    const from = f.src ? path.dirname(f.src) : cfg.projectRoot
+    const abs = String(rel).startsWith('/') ? path.join(cfg.projectRoot, String(rel)) : path.resolve(from, String(rel))
+    const root = path.resolve(cfg.projectRoot) + path.sep
+    if (!abs.startsWith(root)) throw new Error(`${rel} is outside the project folder`)
+    return fs.readFileSync(abs, 'utf8')
+  }
   const applyContent = (text, f) => {
     if (!contentHooks.length) return text
     pluginPages ||= describePages()
@@ -265,7 +315,23 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
         page: { dest: f.dest, lang: f.lang || null, mount: f.mount ?? null },
         pages: pluginPages,
         shared: p.shared,
-        warn: (msg) => pluginWarnings.push(`${f.dest}: ${msg}`)
+        warn: (msg) => {
+          const line = `${f.dest}: ${msg}`
+          if (!pluginWarnings.includes(line)) pluginWarnings.push(line)
+        },
+        readFile: (rel) => readBeside(f, rel),
+        bodyOf,
+        // True when everyone who may read this page may read that one too.
+        mayInclude: (dest) => {
+          const t = fileByDest.get(dest)
+          return Boolean(t) && coversAudience(accessOfFile(t, rawText(t)), accessOfFile(f, rawText(f)))
+        },
+        // Data the plugin needs under `mdbook serve` and no reader may fetch:
+        // written beside the site, never served (see PRIVATE_DIR).
+        keep: (key, value) => {
+          const all = (pluginPrivate[p.name] ||= {})
+          all[String(key)] = value
+        }
       })
       if (typeof out === 'string') body = out
     }
@@ -592,6 +658,7 @@ export async function buildSite(projectRoot, overrides = {}) {
     const n = Object.values(manifest.locales).reduce((a, l) => a + l.pages.length, 0)
     log(`pdf: manifest written (${n} page(s) across ${Object.keys(manifest.locales).length} locale(s))`)
   }
+  writePluginPrivate(cfg.build.out, cfg.pluginPrivate)
   if (cfg.auth && cfg.aclManifest) {
     fs.writeFileSync(path.join(cfg.build.out, 'acl.json'), JSON.stringify(cfg.aclManifest, null, 2))
     const n = Object.keys(cfg.aclManifest.pages).length
