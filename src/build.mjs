@@ -18,6 +18,7 @@ import { applySeoFrontmatter, deriveDescription } from './ingest/seo.mjs'
 import { auditLinks } from './ingest/links.mjs'
 import { buildLinkIndex, backlinksFor, graphFor, linkOf } from './ingest/link-index.mjs'
 import { loadBibliography, applyBibliography } from './ingest/bibliography.mjs'
+import { buildPrerequisites } from './ingest/prerequisites.mjs'
 import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
 import { expandConceptMatrices } from './ingest/concept-matrix.mjs'
 import { loadOpenapiSpecs, authFromSchemes } from './ingest/openapi.mjs'
@@ -337,6 +338,12 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
     }
     return fm ? fm[1] + body : body
   }
+  // What to read first: from each page's `prerequisites:`, for every page that
+  // names some or is named.
+  const prerequisites = buildPrerequisites(pluginPages || describePages(), {
+    readText: (dest) => rawText(fileByDest.get(dest)),
+    base: cfg.site.base
+  })
   const linkIndex = cfg.links
     ? buildLinkIndex(model.contentFiles, {
         base: cfg.site.base,
@@ -433,6 +440,9 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
       if (crumbs.length) extra.breadcrumbs = crumbs
       const related = relatedFor(f, docIndex, text, model.folderLabels || {})
       if (related.length) extra.related = related
+      const needs = prerequisites.of(f.dest)
+      // Beside the author's own `prerequisites:`, which stays as written.
+      if (needs) extra.prerequisiteLinks = needs
       if (linkIndex && !f.pdf) {
         if (cfg.links.backlinks) {
           const backlinks = backlinksFor(f.dest, linkIndex)
@@ -519,6 +529,13 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
     log(pc.yellow(`${diagramWarnings.length} diagram macro(s) did not resolve:`))
     for (const w of diagramWarnings.slice(0, 25)) console.log(`  ${pc.dim(w)}`)
     if (diagramWarnings.length > 25) console.log(`  … and ${diagramWarnings.length - 25} more`)
+  }
+
+  if (prerequisites.warnings.length) {
+    const w = prerequisites.warnings
+    log(pc.yellow(`${w.length} prerequisite(s) could not be followed:`))
+    for (const line of w.slice(0, 25)) console.log(`  ${pc.dim(line)}`)
+    if (w.length > 25) console.log(`  … and ${w.length - 25} more`)
   }
 
   if (unknownCitations.length) {

@@ -201,6 +201,36 @@ a.mdbook-crumb:hover {
 
 /* Related pages — cross-links to the same subject in other sections
    (see src/theme/related.mjs). */
+/* Prerequisites (src/theme/prerequisites.mjs): what to read first, and what
+   the page leads on to. */
+.mdbook-prereq {
+  margin: 0 0 24px;
+  padding: 10px 16px;
+  border-left: 3px solid var(--vp-c-brand-1);
+  border-radius: 0 8px 8px 0;
+  background: var(--vp-c-bg-soft);
+  font-size: 14px;
+}
+.mdbook-prereq.is-next {
+  margin: 32px 0 0;
+}
+.vp-doc .mdbook-prereq-line {
+  margin: 0;
+  line-height: 1.6;
+}
+.mdbook-prereq-path summary {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+  cursor: pointer;
+}
+.vp-doc .mdbook-prereq-path ol {
+  margin: 6px 0 2px;
+}
+.mdbook-present .mdbook-prereq {
+  display: none !important;
+}
+
 .mdbook-related {
   margin-top: 40px;
   padding: 16px 20px;

@@ -456,6 +456,28 @@ under a **Related** block — so `specifications/acc/ACC.11-…` and
 (`ACC.11`, `ACC.11.3`) and dashed (`ACC-US-010`, `FLOW-BP-003`); pages without one simply get
 no Related block.
 
+**Prerequisites.** A page can name what to read before it:
+
+```yaml
+---
+prerequisites:
+  - Sampling theorem        # a page's title, file name or alias
+  - "[[Units]]"             # the same, written as a wikilink
+  - ../basics/notation.md   # or a link
+---
+```
+
+The page then shows **Before this page** above its text, with the whole path — prerequisites of
+prerequisites, each after what it needs — folded underneath when it is longer. Each named page
+shows **Leads on to** below its text. No plugin and no config: it is worked out when the site is
+built, within the page's own language and space.
+
+- A name that matches no page, a page naming itself, and prerequisites that go round in a circle
+  are reported in the build log. The build goes on; a circle is cut where it was found.
+- On a site with sign-in, a title is shown on a page only if it is public or under exactly the
+  same rule, as for "Linked from".
+- Not in presentation mode. The link graph does not draw prerequisites differently from links.
+
 **Owliki layout.** An Owliki wiki export — or a hand-authored equivalent — is `space.json`
 (space metadata), `pages.json` (the page tree) and one markdown file per page. The metadata
 and page directories are configurable:

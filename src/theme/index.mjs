@@ -9,6 +9,7 @@ import Present from './present.mjs'
 import Footer from './footer.mjs'
 import Breadcrumbs from './breadcrumbs.mjs'
 import Related from './related.mjs'
+import { PrerequisitesBefore, PrerequisitesNext } from './prerequisites.mjs'
 import Links from './links.mjs'
 import Zoom from './zoom.mjs'
 import Pdf from './pdf.mjs'
@@ -41,8 +42,8 @@ export default {
   Layout: () =>
     h(DefaultTheme.Layout, null, {
       'nav-bar-content-after': () => [h(Zoom), h(Pdf), h(Auth), ...pluginSlot('nav-bar-content-after')],
-      'doc-before': () => [h(Breadcrumbs), ...pluginSlot('doc-before')],
-      'doc-after': () => [h(Related), h(Links), ...pluginSlot('doc-after'), h(Comments)],
+      'doc-before': () => [h(Breadcrumbs), h(PrerequisitesBefore), ...pluginSlot('doc-before')],
+      'doc-after': () => [h(PrerequisitesNext), h(Related), h(Links), ...pluginSlot('doc-after'), h(Comments)],
       'layout-bottom': () => [h(Footer), h(Present), h(OpenApi), ...pluginSlot('layout-bottom')]
     }),
   setup() {
