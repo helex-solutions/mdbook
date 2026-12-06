@@ -1,0 +1,136 @@
+.mdbook-quiz {
+  margin: 16px 0;
+  padding: 16px 20px 12px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+}
+.vp-doc .mdbook-quiz-title {
+  margin: 0 0 8px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.mdbook-quiz-question {
+  margin: 0 0 14px;
+  padding: 0 0 0 12px;
+  border: 0;
+  border-left: 3px solid transparent;
+}
+.mdbook-quiz-question legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.mdbook-quiz-no {
+  color: var(--vp-c-text-2);
+}
+.mdbook-quiz-option {
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+.mdbook-quiz-option label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+  line-height: 1.6;
+}
+.mdbook-quiz-option input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--vp-c-brand-1);
+}
+.vp-doc .mdbook-quiz-feedback,
+.vp-doc .mdbook-quiz-explain {
+  margin: 2px 0 4px 22px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+}
+.vp-doc .mdbook-quiz-explain {
+  margin-left: 8px;
+}
+
+/* After Check. Colour is never the only sign: each mark has a symbol too. */
+.mdbook-quiz-question.is-right {
+  border-left-color: var(--vp-c-success-1, #18794e);
+}
+.mdbook-quiz-question.is-wrong {
+  border-left-color: var(--vp-c-danger-1, #b8272c);
+}
+.mdbook-quiz-option.is-right {
+  background: var(--vp-c-success-soft, rgba(24, 121, 78, 0.14));
+}
+.mdbook-quiz-option.is-wrong {
+  background: var(--vp-c-danger-soft, rgba(184, 39, 44, 0.14));
+}
+.mdbook-quiz-option.is-missed {
+  outline: 1px dashed var(--vp-c-success-1, #18794e);
+  outline-offset: -1px;
+}
+.mdbook-quiz-option.is-right label::after,
+.mdbook-quiz-option.is-missed label::after {
+  content: '✓';
+  margin-left: auto;
+  color: var(--vp-c-success-1, #18794e);
+  font-weight: 700;
+}
+.mdbook-quiz-option.is-wrong label::after {
+  content: '✗';
+  margin-left: auto;
+  color: var(--vp-c-danger-1, #b8272c);
+  font-weight: 700;
+}
+
+.mdbook-quiz-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--vp-c-divider);
+}
+.mdbook-quiz-check,
+.mdbook-quiz-retry {
+  padding: 2px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.mdbook-quiz-check {
+  color: var(--vp-button-brand-text);
+  background: var(--vp-button-brand-bg);
+}
+.mdbook-quiz-check:hover {
+  background: var(--vp-button-brand-hover-bg);
+}
+.mdbook-quiz-retry {
+  border: 1px solid var(--vp-c-divider);
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-bg);
+}
+.mdbook-quiz-status {
+  font-size: 14px;
+  font-weight: 600;
+}
+.mdbook-quiz-status.is-error {
+  font-weight: 400;
+  color: var(--vp-c-danger-1, #b8272c);
+}
+.vp-doc a.mdbook-quiz-download {
+  margin-left: auto;
+  font-size: 13px;
+}
+
+/* On paper the quiz is a plain list of questions with boxes to tick. */
+@media print {
+  .mdbook-quiz {
+    background: none;
+    break-inside: avoid;
+  }
+  .mdbook-quiz-bar {
+    display: none;
+  }
+}
