@@ -31,7 +31,7 @@ Real sites built with mdbook — click a thumbnail for the live site (see
 - 🧵 **Orientation at scale** — breadcrumbs above every page, and a **Related** block cross-linking the same document id across parallel trees (a spec ↔ its validation ↔ the story it traces from)
 - 🕸️ **Linked from + graph** — opt-in: under each page, the pages that link to it and a small graph of its neighbourhood, built from the links already in the text (see [Links between pages](#links-between-pages))
 - 📚 **Bibliography** — opt-in: `[@key]` citations resolved against a BibTeX file, numbered per page with a reference list (see [Bibliography](#bibliography))
-- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. `http-run` is a request in a code block that the reader can run; `quiz` is a self-check the reader answers on the page (see [Plugins](#plugins))
+- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. six so far: `http-run` (a request the reader can run), `quiz` (a self-check), `math` (formulas), `wikilinks` (`[[Page]]` links), `feedback` ("was this page useful?") and `comments` (a discussion kept on your own server); see [Plugins](#plugins)
 - 🌍 **Multilingual** — first-class locales (default language at `/`, others under `/<lang>/`)
 - 🧩 **Owliki smart-text** — callouts, tabsets, links-list/grid-list, `+++` collapsibles, `page:`/`cs:`/`vs:`/`concept:` links, `files/` images, page icons, GitBook card tables
 - 📊 **Diagrams** — draw.io (including the wiki's versioned `{{drawio:name}}` macro, which always resolves to the newest saved version), Mermaid, and PlantUML (opt-in server, see `diagrams:`)
@@ -1079,6 +1079,10 @@ served. A name mdbook does not ship fails the build and lists the ones it does.
 |---|---|
 | [`http-run`](#http-run--a-request-the-reader-can-run) | A Run button on ```` ```http run ```` code blocks |
 | [`quiz`](#quiz--a-self-check-on-the-page) | ```` ```quiz ```` blocks become questions the reader answers and checks |
+| [`math`](#math--formulas) | `$…$` and `$$…$$` formulas, typeset at build time |
+| [`wikilinks`](#wikilinks--page-links) | `[[Page]]` links, counted by "Linked from" and the link graph |
+| [`feedback`](#feedback--was-this-page-useful) | A yes/no question with an optional note under each page; needs `mdbook serve` |
+| [`comments`](#comments--a-discussion-kept-on-your-own-server) | A discussion under each page for signed-in readers; needs `mdbook serve` and `auth:` |
 
 ### `http-run` — a request the reader can run
 
@@ -1203,6 +1207,120 @@ the chosen answers. Texts are plain there (Markdown marks are dropped). Two limi
 place for them, and for a question with several right answers its sum counts each right
 answer picked, while the page counts whole questions.
 
+### `math` — formulas
+
+```markdown
+The area is $\pi r^2$.
+
+$$
+\int_0^1 x^2 \, dx = \frac{1}{3}
+$$
+```
+
+`$…$` is a formula in the line; `$$…$$` on lines of its own is a displayed one. Formulas
+are typeset with KaTeX **while the site is built**: the page carries finished HTML with
+MathML beside it, nothing is computed in the reader's browser, and a formula is part of
+the page for print and the PDF export.
+
+- A dollar sign starts a formula only when it hugs its content: `$x$` is a formula,
+  "from $5 to $10" is not. Write `\$` where a dollar sign would otherwise pair up.
+- Formulas inside code are left alone.
+- A formula KaTeX cannot read is shown in red with the reason as its tooltip, and
+  reported in the build log.
+- `macros:` under the plugin defines your own commands: `macros: { "\\RR": "\\mathbb{R}" }`.
+
+### `wikilinks` — `[[Page]]` links
+
+```markdown
+[[Status codes]]                 a link to the page of that name
+[[Status codes|the codes]]       with its own label
+[[Status codes#Client errors]]   to a heading on it
+[[#Summary]]                     to a heading on this page
+```
+
+A name matches a page by its file name or its title, ignoring case and the difference
+between spaces, dashes and underscores. `[[folder/name]]` narrows it to a folder; among
+several pages of one name, the one in the same language and the nearest folder wins.
+
+- Each link is rewritten into an ordinary Markdown link before anything else reads the
+  page, so ["Linked from" and the link graph](#links-between-pages) count it.
+- The label is what you wrote, never the target's title, so the title of a page a
+  reader may not open is not printed on one they may.
+- A name that matches no page stays as written and is reported in the build log.
+- Inside a table cell write the pipe as `\|`: `[[Page\|label]]`.
+- `![[embeds]]` and aliases declared in frontmatter are not supported.
+
+### `feedback` — "Was this page useful?"
+
+```yaml
+plugins:
+  feedback:
+    viewers: [teacher]    # roles that see the answers
+```
+
+Under each page the reader answers **Yes** or **No** and may add a note. Answers are
+kept on the server, so the question appears only under `mdbook serve`; on a static host
+and under `mdbook dev` it is not shown.
+
+- **On a site with [sign-in](#authentication):** signed-in readers answer, one answer per
+  reader per page; answering again replaces it. `anonymous: true` also admits readers who
+  are not signed in, on pages that are public.
+- **On a site without sign-in:** anyone answers. There is no identity, so "one answer
+  each" is only as good as the browser's memory. `anonymous: false` turns the plugin off.
+- **Who sees the answers:** roles under `viewers` see each page's counts and notes under
+  the question, and every page at `/_plugin/feedback/summary`. Notes are shown **without
+  names**; the server does record who answered, to hold the one-answer rule. On a site
+  without sign-in nobody has a role: read the files in the data folder.
+- `labels:` sets the texts (`question`, `yes`, `no`, `note`, `send`, `thanks`, `summary`).
+
+### `comments` — a discussion kept on your own server
+
+```yaml
+plugins:
+  comments:
+    mode: open              # open | private | moderated
+    moderators: [teacher]   # roles that see, answer, approve and delete everything
+```
+
+Readers sign in with the site's own [sign-in](#authentication) — no outside account — and
+write under the page. It needs `mdbook serve` with `auth:`; on a static host, under
+`mdbook dev` or on a site without sign-in, nothing is shown.
+
+| `mode` | Who sees a comment |
+|---|---|
+| `open` | everyone who may read the page |
+| `private` | only its author and the moderators; a reader sees the threads they started and the answers in them |
+| `moderated` | its author and the moderators, until a moderator approves it; then everyone who may read the page |
+
+- **Changing the mode never widens an audience.** A comment keeps the mode it was written
+  under: going from `private` to `open` does not publish what was asked in confidence,
+  and going from `moderated` to `open` does not publish what was never approved. While a
+  site is `private`, readers see only their own threads, whatever was written before.
+- **Comments follow the page.** A reader who may not open a page gets none of its
+  comments, and is not told whether it has any.
+- **Deleting** is for the author and for moderators, and removes the text from the
+  server's disk. A comment that has answers leaves an empty "removed" line so the answers
+  keep their place.
+- Comments are plain text, 4000 characters at most, one level of replies.
+- `labels:` sets every text shown; see `LABELS` in `plugins/comments/index.mjs`.
+- This is separate from [GitHub Discussions comments](#comments-github-discussions). If a
+  site turns on both, both appear; choose one.
+
+Not built: notifications, editing a comment, and removing comments by age.
+
+### Where plugins keep data
+
+`feedback` and `comments` write to a data folder on the server: `.mdbook/data` in the
+project, or the path in `data:` in `.mdbook/config.yml`, or the `MDBOOK_DATA` environment
+variable. It is outside the built site, so nothing in it is served as a file, and a
+rebuild does not touch it.
+
+- **Keep it across deployments.** If a deployment replaces the project folder, point
+  `MDBOOK_DATA` at a folder that survives, and back it up: it is the only copy.
+- In the Docker image, mount a writable volume for it (the `/site` volume may be
+  read-only): `-e MDBOOK_DATA=/data -v mdbook-data:/data`.
+- One JSON file per page per plugin. It is sized for a course, not a forum.
+
 ### How a plugin is built
 
 A plugin is a folder `plugins/<name>/` with an `index.mjs`, plus a line in
@@ -1210,19 +1328,21 @@ A plugin is a folder `plugins/<name>/` with an `index.mjs`, plus a line in
 
 | Hook | Runs | Purpose |
 |---|---|---|
+| `content(text, ctx)` | at build | rewrite a page's Markdown before anything else reads it; `ctx` adds `page`, `pages` (every page as `{ dest, link, names, lang, mount }`), `shared` and `warn` |
 | `markdown(md, ctx)` | at build | add markdown-it rules |
 | `theme: './theme.mjs'` | in the browser | a module exporting `{ slots, onPage }`: components for the page layout (`nav-bar-content-after`, `doc-before`, `doc-after`, `layout-bottom`) and a function run after each page is shown |
 | `clientOptions(options)` | at build | the part of the site's options the browser may see; without it, none |
-| `serve(ctx)` | under `mdbook serve` | returns the handler for `/_plugin/<name>/…` |
+| `serve(ctx)` | under `mdbook serve` | returns the handler for `/_plugin/<name>/…`; `ctx` adds `store` (a small JSON store of the plugin's own) and `auth` (whether the site has sign-in) |
 
 `ctx` is `{ name, options, base }`. A plugin imports nothing from `src/`.
 
 Rules the server applies to every plugin route, which a plugin cannot loosen: the reader
-must satisfy the site's default access; a request other than GET/HEAD must come from the
+must satisfy the site's default access (a handler is also given `canRead(page)`, and must use
+it for anything it keeps per page); a request other than GET/HEAD must come from the
 site's own pages; a request body is read up to 1 MB.
 
-Not available yet: hooks into ingestion and the page index, per-reader storage, and
-plugins that live outside the mdbook repository.
+Not available yet: hooks that add or remove pages, and plugins that live outside the mdbook
+repository.
 
 ## Presentation mode
 

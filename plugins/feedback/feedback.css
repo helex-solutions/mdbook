@@ -48,8 +48,8 @@
   font: inherit;
   resize: vertical;
 }
-.vp-doc .mdbook-feedback-thanks,
-.vp-doc .mdbook-feedback-error {
+.mdbook-feedback-thanks,
+.mdbook-feedback-error {
   margin: 8px 0 0;
 }
 .mdbook-feedback-error {
