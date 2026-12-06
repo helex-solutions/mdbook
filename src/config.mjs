@@ -1,4 +1,5 @@
 // Loads and normalizes a project's `.mdbook/` configuration.
+import { resolvePlugins } from './plugins.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import yaml from 'js-yaml'
@@ -108,6 +109,9 @@ export function loadConfig(projectRoot, overrides = {}) {
     // BibTeX file for `[@key]` citations (src/ingest/bibliography.mjs): a path, or
     // `{ file, title }`. Resolved and read at build, where a missing file fails.
     bibliography: data.bibliography || null,
+    // Bundled plugins switched on for this site (src/plugins.mjs) — all are off
+    // unless named here. Plain data: [{ name, dir, options }].
+    plugins: resolvePlugins(data.plugins),
     comments: data.comments || null, // e.g. { provider: giscus, repo, repoId, category, categoryId }
     footer: data.footer || null, // site footer: { message, copyright } (inline HTML allowed)
     locales: data.locales || null, // resolved from content when null

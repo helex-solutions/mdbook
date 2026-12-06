@@ -9,6 +9,7 @@
 //     Safe only when nothing reaches this process except through that gateway.
 //
 // Without an `auth:` config this is a plain static server.
+import { loadPlugins, serveHandlers } from './plugins.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
@@ -221,8 +222,11 @@ function resolveFile(dist, route) {
   return null
 }
 
+export const PLUGIN_PREFIX = '/_plugin/'
+const PLUGIN_BODY_LIMIT = 1024 * 1024
+
 // Exported for tests: builds the request handler from resolved pieces.
-export function createHandler({ dist, base = '/', acl = null, auth = null, codec = null, quiet = false, siteTitle = 'Documentation', pdf = null, mdbookDir = null }) {
+export function createHandler({ dist, base = '/', acl = null, auth = null, codec = null, quiet = false, siteTitle = 'Documentation', pdf = null, mdbookDir = null, plugins = {} }) {
   const trust = auth?.trustProxy || null
   let verifyBearer = null // lazy — jose is only imported when needed
 
@@ -492,16 +496,71 @@ export function createHandler({ dist, base = '/', acl = null, auth = null, codec
     fs.createReadStream(file).pipe(res)
   }
 
+  // /_plugin/<name>/… — a route an enabled plugin registered (src/plugins.mjs).
+  // Never a file, and held to three rules the plugin cannot loosen:
+  //   - the reader must satisfy the site's default access, as for any page;
+  //   - a request that changes something (not GET/HEAD) must come from this
+  //     site's own pages — its Origin has to be the host being asked;
+  //   - a body is read up to a fixed size.
+  async function handlePlugin(req, res, route, url, session) {
+    const json = (status, obj) => send(res, status, JSON.stringify(obj), MIME['.json'], { 'Cache-Control': 'no-store' })
+    const [name, ...rest] = route.slice(PLUGIN_PREFIX.length).split('/')
+    const handle = Object.hasOwn(plugins, name) ? plugins[name] : null
+    if (!handle) {
+      access(req, res, 404, session?.name, 'plugin-unknown')
+      return json(404, { error: 'no such plugin route' })
+    }
+    if (auth && !isAllowed(acl?.default ?? auth.access, session)) {
+      access(req, res, session ? 403 : 401, session?.name, `plugin-${name}`)
+      return json(session ? 403 : 401, { error: session ? 'forbidden' : 'unauthenticated' })
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()
+      let from = null
+      try {
+        from = new URL(req.headers.origin).host
+      } catch {}
+      if (!from || from !== host) {
+        access(req, res, 403, session?.name, `plugin-${name}-cross-origin`)
+        return json(403, { error: 'cross-origin request refused' })
+      }
+    }
+    const readBody = async (limit = PLUGIN_BODY_LIMIT) => {
+      const chunks = []
+      let size = 0
+      for await (const c of req) {
+        size += c.length
+        if (size > limit) throw Object.assign(new Error('body too large'), { status: 413 })
+        chunks.push(c)
+      }
+      return Buffer.concat(chunks)
+    }
+    try {
+      await handle(req, res, { path: '/' + rest.join('/'), url, session, json, readBody })
+      access(req, res, res.statusCode, session?.name, `plugin-${name}`)
+    } catch (err) {
+      if (!err?.status) console.error(err)
+      if (!res.headersSent) json(err?.status || 500, { error: err?.status ? err.message : 'plugin error' })
+    }
+  }
+
   return async function handler(req, res) {
     try {
-      if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed')
       const url = new URL(req.url, 'http://internal')
       let route = decodeURIComponent(url.pathname)
       // Strip the site base so ACL routes and dist paths are base-relative.
       if (base !== '/' && route.startsWith(base)) route = '/' + route.slice(base.length)
       if (base !== '/' && (route + '/') === base) route = '/'
 
+      // Plugin routes are the only ones that accept anything but GET/HEAD.
+      const isPluginRoute = route.startsWith(PLUGIN_PREFIX)
+      if (!isPluginRoute && req.method !== 'GET' && req.method !== 'HEAD') {
+        return send(res, 405, 'method not allowed')
+      }
+
       const session = auth ? await identityOf(req) : null
+
+      if (isPluginRoute) return await handlePlugin(req, res, route, url, session)
 
       if (auth && AUTH_ENDPOINTS.has(route.replace(/\/$/, ''))) {
         return await handleAuth(req, res, new URL(route.replace(/\/$/, '') + url.search, 'http://internal'), session)
@@ -603,7 +662,10 @@ export async function serveSite(projectRoot, overrides = {}) {
   if (cfg.pdf) {
     log(`pdf: export via ${pc.dim(cfg.pdf.server)} (theme ${cfg.pdf.theme}, scope [${cfg.pdf.scope.join(', ')}])`)
   }
+  const plugins = await serveHandlers(await loadPlugins(cfg.plugins), { base: cfg.site.base, log })
+  if (Object.keys(plugins).length) log(`plugins: routes for ${Object.keys(plugins).join(', ')} under ${PLUGIN_PREFIX}`)
   const handler = createHandler({
+    plugins,
     dist,
     base: cfg.site.base,
     acl,

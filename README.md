@@ -31,6 +31,7 @@ Real sites built with mdbook — click a thumbnail for the live site (see
 - 🧵 **Orientation at scale** — breadcrumbs above every page, and a **Related** block cross-linking the same document id across parallel trees (a spec ↔ its validation ↔ the story it traces from)
 - 🕸️ **Linked from + graph** — opt-in: under each page, the pages that link to it and a small graph of its neighbourhood, built from the links already in the text (see [Links between pages](#links-between-pages))
 - 📚 **Bibliography** — opt-in: `[@key]` citations resolved against a BibTeX file, numbered per page with a reference list (see [Bibliography](#bibliography))
+- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. The first is `http-run`: a request in a code block that the reader can run (see [Plugins](#plugins))
 - 🌍 **Multilingual** — first-class locales (default language at `/`, others under `/<lang>/`)
 - 🧩 **Owliki smart-text** — callouts, tabsets, links-list/grid-list, `+++` collapsibles, `page:`/`cs:`/`vs:`/`concept:` links, `files/` images, page icons, GitBook card tables
 - 📊 **Diagrams** — draw.io (including the wiki's versioned `{{drawio:name}}` macro, which always resolves to the newest saved version), Mermaid, and PlantUML (opt-in server, see `diagrams:`)
@@ -280,6 +281,11 @@ links:
 # Bibliography (optional) — a BibTeX file for [@key] citations. A path from the
 # project root (or .mdbook/), or { file, title } to rename the "References" heading.
 bibliography: references.bib
+
+# Plugins (optional) — features shipped with mdbook that are OFF unless named
+# here. `true` turns one on; a section turns it on with options. See Plugins below.
+plugins:
+  http-run: true
 
 # Comments (optional) — Giscus / GitHub Discussions, mounted after each page.
 comments:
@@ -1028,6 +1034,79 @@ body, so it is searchable, prints, and is part of a PDF export.
   output, so a typo is visible in both places.
 - One style: numeric citations, author–year–title entries, with the DOI or URL as a link.
   `{ file: references.bib, title: Kirjandus }` renames the heading.
+
+## Plugins
+
+A plugin is an optional feature that ships with mdbook, in the `plugins/` folder, behind
+a switch. [`plugins/plugins.yml`](plugins/plugins.yml) lists every one, **all off by
+default**. A site turns one on under the same key in its own config:
+
+```yaml
+# .mdbook/config.yml
+plugins:
+  http-run: true
+```
+
+With a plugin off, none of its code is loaded by the build, bundled into the site, or
+served. A name mdbook does not ship fails the build and lists the ones it does.
+
+| Plugin | What it adds |
+|---|---|
+| [`http-run`](#http-run--a-request-the-reader-can-run) | A Run button on ```` ```http run ```` code blocks |
+
+### `http-run` — a request the reader can run
+
+````markdown
+```http run
+GET https://hapi.fhir.org/baseR4/Patient?_count=1
+Accept: application/fhir+json
+```
+````
+
+The block is shown as highlighted HTTP with a **Run** button. Pressing it sends the
+request and shows the status, the time taken, the response headers and the body (JSON is
+indented) beneath. The format is the usual one: request line, headers, a blank line, then
+a body. Without `run` the block is an ordinary code sample.
+
+- Nothing is sent until the reader presses Run.
+- The request is made **by the reader's browser**, without cookies. The target server
+  must therefore allow cross-origin calls (CORS); public test servers usually do.
+- For a server that does not, a site running `mdbook serve` can name origins the server
+  may call on the reader's behalf:
+
+  ```yaml
+  plugins:
+    http-run:
+      proxy: [https://api.example.org]
+  ```
+
+  Only those exact origins are contacted. The server does not follow redirects, does not
+  pass on the reader's cookies or sign-in, stops at 1 MB and 15 seconds, and on a site
+  with [authentication](#authentication) answers only readers the site admits. On a
+  static host and under `mdbook dev` there is no such route, and the browser calls directly.
+- There is no sign-in for the target API. For an API behind OpenID Connect use the
+  [OpenAPI](#openapi) try-it console.
+
+### How a plugin is built
+
+A plugin is a folder `plugins/<name>/` with an `index.mjs`, plus a line in
+`plugins/plugins.yml`. Its default export may define any of:
+
+| Hook | Runs | Purpose |
+|---|---|---|
+| `markdown(md, ctx)` | at build | add markdown-it rules |
+| `theme: './theme.mjs'` | in the browser | a module exporting `{ slots, onPage }`: components for the page layout (`nav-bar-content-after`, `doc-before`, `doc-after`, `layout-bottom`) and a function run after each page is shown |
+| `clientOptions(options)` | at build | the part of the site's options the browser may see; without it, none |
+| `serve(ctx)` | under `mdbook serve` | returns the handler for `/_plugin/<name>/…` |
+
+`ctx` is `{ name, options, base }`. A plugin imports nothing from `src/`.
+
+Rules the server applies to every plugin route, which a plugin cannot loosen: the reader
+must satisfy the site's default access; a request other than GET/HEAD must come from the
+site's own pages; a request body is read up to 1 MB.
+
+Not available yet: hooks into ingestion and the page index, per-reader storage, and
+plugins that live outside the mdbook repository.
 
 ## Presentation mode
 
