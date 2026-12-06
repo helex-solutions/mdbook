@@ -2,6 +2,7 @@
 // Called by the generated staging `.vitepress/config.mjs`.
 import { applyMarkdown } from './markdown/index.mjs'
 import { MDBOOK_ELEMENTS } from './ingest/sanitize.mjs'
+import { markdownHooks } from './plugins.mjs'
 
 // `openapi.proxy` -> Vite dev-server proxy. Requests from the try-it console
 // then leave the browser same-origin and are forwarded by the dev server, so an
@@ -175,7 +176,7 @@ function seoHead(bundle) {
   }
 }
 
-export function createMdbookConfig(bundle) {
+export function createMdbookConfig(bundle, { plugins = [] } = {}) {
   const { defaultLang, langs = [defaultLang], spaceNames = {} } = bundle
 
   const markdown = {
@@ -195,7 +196,9 @@ export function createMdbookConfig(bundle) {
         langs: bundle.langs || [],
         assetBase: bundle.assetBase || '/attachments',
         // Unset -> ```plantuml renders as a code block and nothing is fetched.
-        plantumlServer: bundle.plantumlServer || null
+        plantumlServer: bundle.plantumlServer || null,
+        // Enabled plugins' markdown rules run last, so they see every fence first.
+        extraPlugins: markdownHooks(plugins, bundle.base || '/')
         // langPrefix is applied per-locale below via separate md instances is not
         // possible in VitePress (single md), so page: links resolve to root-relative;
         // acceptable because slugs are unique per space.

@@ -1,0 +1,15 @@
+# Plugins that ship with mdbook, and whether each is on by default.
+#
+# Every plugin is OFF by default. A site turns one on in its own
+# .mdbook/config.yml, under the same key:
+#
+#   plugins:
+#     http-run: true
+#     # or, with options:
+#     http-run:
+#       proxy: [https://api.example.org]
+#
+# Each name here is a folder beside this file. Adding a plugin means adding the
+# folder and a line here; the test suite fails if the two disagree.
+plugins:
+  http-run: false

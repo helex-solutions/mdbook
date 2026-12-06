@@ -31,6 +31,7 @@ import {
 } from './auth/acl.mjs'
 import { normalizeAccess } from './auth/config.mjs'
 import { buildPdfManifest } from './pdf/manifest.mjs'
+import { loadPlugins, configSource, themeSource } from './plugins.mjs'
 import { pdfBundle } from './pdf/config.mjs'
 import { fetchThemes } from './pdf/client.mjs'
 
@@ -433,16 +434,17 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
   return staging
 }
 
-function writeVitepressProject(cfg, model, staging) {
+async function writeVitepressProject(cfg, model, staging) {
   const vpDir = path.join(staging, '.vitepress')
   fs.mkdirSync(path.join(vpDir, 'theme'), { recursive: true })
 
   const bundle = makeBundle(cfg, model)
   const factory = path.join(MDBOOK_SRC, 'vitepress.mjs')
-  const config =
-    `import { createMdbookConfig } from ${JSON.stringify(factory)}\n` +
-    `export default createMdbookConfig(${JSON.stringify(bundle, null, 2)})\n`
-  fs.writeFileSync(path.join(vpDir, 'config.mjs'), config)
+  // Enabled plugins are imported by the generated files; with none enabled the
+  // two files are exactly what they were before plugins existed.
+  const plugins = await loadPlugins(cfg.plugins)
+  if (plugins.length) log(`plugins: ${plugins.map((p) => pc.bold(p.name)).join(', ')}`)
+  fs.writeFileSync(path.join(vpDir, 'config.mjs'), configSource(factory, bundle, cfg.plugins))
 
   // Theme entry: mdbook theme + the selected skin stylesheet.
   const skin = cfg.theme.skin || 'default'
@@ -451,10 +453,12 @@ function writeVitepressProject(cfg, model, staging) {
     log(pc.yellow(`skin "${skin}" not found, using "default"`))
     skinFile = path.join(MDBOOK_SRC, 'theme', 'skins', 'default.css')
   }
-  const themeEntry =
-    `import theme from ${JSON.stringify(path.join(MDBOOK_SRC, 'theme', 'index.mjs'))}\n` +
-    `import ${JSON.stringify(skinFile)}\n` +
-    `export default theme\n`
+  const themeEntry = themeSource(
+    path.join(MDBOOK_SRC, 'theme', 'index.mjs'),
+    skinFile,
+    plugins,
+    path.join(MDBOOK_SRC, 'theme', 'plugins.mjs')
+  )
   fs.writeFileSync(path.join(vpDir, 'theme', 'index.js'), themeEntry)
 }
 
@@ -511,7 +515,7 @@ async function prepare(projectRoot, overrides = {}) {
     await expandConceptMatrices(staging, cfg.txServer)
   }
   reportDeadLinks(staging, model)
-  writeVitepressProject(cfg, model, staging)
+  await writeVitepressProject(cfg, model, staging)
   return { cfg, model, staging }
 }
 

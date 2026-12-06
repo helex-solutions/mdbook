@@ -1,0 +1,255 @@
+.mdbook-http-run {
+  margin: 16px 0;
+}
+/* The request and the Run bar are one box: same width, corners rounded only on
+   the outside. The theme gives code blocks their own side margins (negative on a
+   narrow screen), so both are set here, at a specificity that wins. */
+.vp-doc .mdbook-http-run > div[class*='language-'] {
+  margin: 0;
+  border-radius: 8px 8px 0 0;
+}
+.vp-doc details.mdbook-http-run > div[class*='language-'] {
+  margin: 0 12px;
+}
+.mdbook-http-run-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--vp-c-divider);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  background: var(--vp-c-bg-soft);
+}
+.mdbook-http-run-btn {
+  padding: 2px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--vp-button-brand-text);
+  background: var(--vp-button-brand-bg);
+}
+.mdbook-http-run-btn:hover {
+  background: var(--vp-button-brand-hover-bg);
+}
+.mdbook-http-run-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.mdbook-http-run-status {
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+}
+.mdbook-http-run-status.is-ok {
+  color: var(--vp-c-success-1);
+}
+.mdbook-http-run-status.is-warn {
+  color: var(--vp-c-warning-1);
+}
+.mdbook-http-run-status.is-error {
+  color: var(--vp-c-danger-1);
+}
+.mdbook-http-run-out {
+  margin-top: 8px;
+}
+.mdbook-http-run-out pre {
+  margin: 0;
+  padding: 12px 16px;
+  max-height: 420px;
+  overflow: auto;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--vp-code-block-bg);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.mdbook-http-run-headers {
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.mdbook-http-run-headers > summary {
+  cursor: pointer;
+  color: var(--vp-c-text-2);
+}
+.mdbook-http-run-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--vp-c-text-3);
+}
+/* Titled request: a collapsible row — method, title, path. */
+details.mdbook-http-run {
+  margin: 8px 0;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+details.mdbook-http-run > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+details.mdbook-http-run > summary::-webkit-details-marker {
+  display: none;
+}
+details.mdbook-http-run > summary::before {
+  content: '▸';
+  flex: none;
+  color: var(--vp-c-text-3);
+  transition: transform 0.15s;
+}
+details.mdbook-http-run[open] > summary::before {
+  transform: rotate(90deg);
+}
+.vp-doc details.mdbook-http-run .mdbook-http-run-title {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+.mdbook-http-run-method {
+  flex: none;
+  min-width: 52px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  color: var(--vp-c-text-2);
+  background: var(--vp-c-default-soft);
+}
+.mdbook-http-run-method.is-get,
+.mdbook-http-run-method.is-head {
+  color: var(--vp-c-success-1);
+  background: var(--vp-c-success-soft);
+}
+.mdbook-http-run-method.is-post {
+  color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+}
+.mdbook-http-run-method.is-put,
+.mdbook-http-run-method.is-patch {
+  color: var(--vp-c-warning-1);
+  background: var(--vp-c-warning-soft);
+}
+.mdbook-http-run-method.is-delete {
+  color: var(--vp-c-danger-1);
+  background: var(--vp-c-danger-soft);
+}
+.mdbook-http-run-name {
+  flex: none;
+  max-width: 100%;
+}
+.vp-doc .mdbook-http-run-title code.mdbook-http-run-target {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vp-c-text-3);
+  background: none;
+}
+details.mdbook-http-run > :not(summary) {
+  margin-left: 12px;
+  margin-right: 12px;
+}
+details.mdbook-http-run > .mdbook-http-run-bar {
+  margin-bottom: 12px;
+}
+details.mdbook-http-run > .mdbook-http-run-out:not([hidden]) {
+  margin-bottom: 12px;
+}
+.mdbook-http-run-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 8px;
+  font-size: 13px;
+  color: var(--vp-c-text-3);
+}
+.mdbook-http-run-tools button {
+  color: var(--vp-c-brand-1);
+}
+.mdbook-http-run-tools button:hover {
+  text-decoration: underline;
+}
+
+.mdbook-http-run-response {
+  position: relative;
+}
+/* Same look and behaviour as the copy button VitePress puts on code blocks. */
+.mdbook-http-run-copy {
+  position: absolute;
+  top: 8px;
+  /* Clear of the body's own scrollbar. */
+  right: 20px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--vp-code-copy-code-border-color);
+  border-radius: 4px;
+  background-color: var(--vp-code-copy-code-bg);
+  background-image: var(--vp-icon-copy);
+  background-position: 50%;
+  background-size: 20px;
+  background-repeat: no-repeat;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.25s, border-color 0.25s, background-color 0.25s;
+}
+.mdbook-http-run-response:hover .mdbook-http-run-copy,
+.mdbook-http-run-copy:focus-visible,
+.mdbook-http-run-copy.is-copied {
+  opacity: 1;
+}
+.mdbook-http-run-copy:hover {
+  border-color: var(--vp-code-copy-code-hover-border-color);
+  background-color: var(--vp-code-copy-code-hover-bg);
+}
+.mdbook-http-run-copy.is-copied {
+  background-image: var(--vp-icon-copied);
+}
+.mdbook-http-run-copy.is-copied::before {
+  content: var(--vp-code-copy-copied-text-content, 'Copied');
+  position: absolute;
+  top: -1px;
+  right: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--vp-code-copy-code-hover-border-color);
+  border-right: 0;
+  border-radius: 4px 0 0 4px;
+  font-size: 12px;
+  line-height: 34px;
+  white-space: nowrap;
+  color: var(--vp-code-copy-code-active-text);
+  background-color: var(--vp-code-copy-code-hover-bg);
+}
+@media (hover: none) {
+  .mdbook-http-run-copy {
+    opacity: 1;
+  }
+}
+
+@media print {
+  .mdbook-http-run-tools,
+  .mdbook-http-run-bar,
+  .mdbook-http-run-out {
+    display: none !important;
+  }
+}
