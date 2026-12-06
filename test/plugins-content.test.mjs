@@ -127,6 +127,85 @@ test('wikilinks: the content hook builds its resolver once and reports through c
   assert.equal(typeof ctx.shared.resolve, 'function')
 })
 
+// ------------------------------------------------------ aliases and embeds ---
+
+import { embed, makeResolver as resolverOf, sectionOf } from '../plugins/wikilinks/index.mjs'
+
+const NOTES = [
+  { dest: 'index.md', link: '/', names: ['Home'], aliases: [] },
+  { dest: 'notes/methods.md', link: '/notes/methods', names: ['HTTP methods', 'methods'], aliases: ['verbs', 'Home'] },
+  { dest: 'notes/deep/codes.md', link: '/notes/deep/codes', names: ['codes'], aliases: ['statuses'] },
+  { dest: 'staff/key.md', link: '/staff/key', names: ['key'], aliases: [] }
+]
+const BODIES = {
+  'notes/methods.md': '# HTTP methods\n\nIntro ![pic](img/a.png), [codes](deep/codes.md#ok), [top](#safe), [out](https://x.example/a).\n\n## Safe\n\nGET. [[statuses]]\n\n```\n## not a heading\n![[codes]]\n```\n\n### Detail\n\nMore.\n\n## Unsafe\n\nPOST.\n',
+  'notes/deep/codes.md': '# Codes\n\n200 [m](../methods.md)\n\n![[methods]]\n',
+  'staff/key.md': '# Key\n\nThe answers.\n'
+}
+const embedded = (text, page = NOTES[0], open = () => true) => {
+  const warnings = []
+  const io = { resolve: resolverOf(NOTES), bodyOf: (d) => BODIES[d] ?? null, mayInclude: open, warn: (m) => warnings.push(m) }
+  return { text: embed(text, page, io), warnings }
+}
+
+test('wikilinks: an alias finds its page, but a page\'s own name wins and the clash is reported', () => {
+  const clashes = []
+  const resolve = resolverOf(NOTES, (alias, owner, page) => clashes.push([alias, owner.dest, page.dest]))
+  assert.equal(resolve('Verbs', NOTES[0]).dest, 'notes/methods.md')
+  assert.equal(resolve('statuses', NOTES[0]).dest, 'notes/deep/codes.md')
+  assert.equal(resolve('home', NOTES[2]).dest, 'index.md')
+  assert.deepEqual(clashes, [['home', 'notes/methods.md', 'index.md']])
+})
+
+test('wikilinks: an embed copies the page under a link to it; headings become bold, addresses are re-pointed', () => {
+  const r = embedded('Before\n\n![[methods]]\n\nAfter\n')
+  assert.deepEqual(r.warnings, [])
+  assert.match(r.text, /^Before\n\n<div class="mdbook-embed">\n\n\[methods\]\(\/notes\/methods\)\n\nIntro /)
+  assert.ok(!r.text.includes('# HTTP methods'), 'the embedded page\'s title is the link, not a second H1')
+  assert.match(r.text, /!\[pic\]\(\.\/notes\/img\/a\.png\)/)
+  assert.match(r.text, /\[codes\]\(\.\/notes\/deep\/codes\.md#ok\)/)
+  assert.match(r.text, /\[top\]\(\/notes\/methods#safe\)/)
+  assert.match(r.text, /\[out\]\(https:\/\/x\.example\/a\)/)
+  assert.match(r.text, /\*\*Safe\*\*\n\nGET\. \[statuses\]\(\/notes\/deep\/codes\)/, 'wikilinks in it resolve as on its own page')
+  assert.match(r.text, /```\n## not a heading\n!\[\[codes\]\]\n```/, 'code is left alone')
+  assert.match(r.text, /\n\n<\/div>\n\nAfter\n$/)
+})
+
+test('wikilinks: one section, by its heading, up to the next of the same level', () => {
+  assert.equal(sectionOf(BODIES['notes/methods.md'], 'safe').includes('### Detail'), true)
+  assert.equal(sectionOf(BODIES['notes/methods.md'], 'Safe').includes('POST'), false)
+  assert.equal(sectionOf(BODIES['notes/methods.md'], 'not a heading'), null)
+  const r = embedded('![[methods#Unsafe|careful]]')
+  assert.equal(r.text, '<div class="mdbook-embed">\n\n[careful](/notes/methods#unsafe)\n\nPOST.\n\n</div>')
+  assert.match(embedded('![[methods#Nope]]').warnings[0], /no heading "Nope"/)
+})
+
+test('wikilinks: an embed is followed inside an embed, re-pointed once per level, and never into itself', () => {
+  const r = embedded('![[codes]]')
+  // codes embeds methods; methods is not embedded again inside itself, and codes' own link is re-pointed from here.
+  assert.match(r.text, /200 \[m\]\(\.\/notes\/methods\.md\)/)
+  assert.equal((r.text.match(/<div class="mdbook-embed">/g) || []).length, 2)
+  const self = embedded('![[methods]]', NOTES[1])
+  assert.equal(self.text, '[methods](/notes/methods)')
+  assert.match(self.warnings[0], /would contain itself/)
+})
+
+test('wikilinks: text of a page open to fewer readers is never copied — the line becomes a link', () => {
+  const r = embedded('![[key]]', NOTES[0], (dest) => dest !== 'staff/key.md')
+  assert.equal(r.text, '[key](/staff/key)')
+  assert.ok(!r.text.includes('answers'))
+  assert.match(r.warnings[0], /open to fewer readers/)
+  // Nor through a page that may be copied: the check is against the page being built.
+  const io = { resolve: resolverOf(NOTES), bodyOf: (d) => (d === 'notes/methods.md' ? '![[key]]\n' : BODIES[d]), mayInclude: (d) => d !== 'staff/key.md', warn: () => {} }
+  assert.ok(!embed('![[methods]]', NOTES[0], io).includes('answers'))
+})
+
+test('wikilinks: an embed inside a sentence, an unknown page and code are left as written', () => {
+  const r = embedded('See ![[methods]] here.\n\n![[Nowhere]]\n\n```\n![[methods]]\n```\n')
+  assert.equal(r.text, 'See ![[methods]] here.\n\n![[Nowhere]]\n\n```\n![[methods]]\n```\n')
+  assert.deepEqual(r.warnings, ['![[Nowhere]] did not resolve to a page'])
+})
+
 // ------------------------------------------------- the content hook, staged ---
 
 import fs from 'node:fs'
@@ -163,4 +242,32 @@ test('staging: with no content plugin the pages are staged exactly as before', (
   const cfg = loadConfig(dir)
   const staging = stageContent(cfg, ingestGitbook(cfg))
   assert.match(fs.readFileSync(path.join(staging, 'index.md'), 'utf8'), /\[\[Guide\]\]/)
+})
+
+test('staging: aliases come from frontmatter; an embed is copied only for the same or a wider audience', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdbook-embed-'))
+  const files = {
+    '.mdbook/config.yml':
+      'site:\n  title: T\nlinks: true\nauth:\n  access: authenticated\n  trustProxy: { userHeader: x-user, rolesHeader: x-roles }\n  rules:\n    - path: staff/**\n      access: [teacher]\nplugins:\n  wikilinks: true\n',
+    'README.md': '# Home\n\n[[the guide]]\n\n![[Guide]]\n\n![[Key]]\n',
+    'guide.md': '---\naliases: [the guide, manual]\n---\n# Guide\n\nGuide text.\n',
+    'staff/key.md': '# Key\n\nSECRET answers.\n',
+    'staff/plan.md': '# Plan\n\n![[Key]]\n\n![[Guide]]\n'
+  }
+  for (const [rel, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true })
+    fs.writeFileSync(path.join(dir, rel), content)
+  }
+  const cfg = loadConfig(dir)
+  const staging = stageContent(cfg, ingestGitbook(cfg), {}, await loadPlugins(cfg.plugins))
+  const staged = (rel) => fs.readFileSync(path.join(staging, rel), 'utf8')
+  const home = staged('index.md')
+  assert.match(home, /\[the guide\]\(\/guide\)/)
+  assert.match(home, /<div class="mdbook-embed">\n\n\[Guide\]\(\/guide\)\n\nGuide text\./)
+  assert.ok(!home.includes('SECRET'), 'a teachers-only page is not copied onto a page every reader opens')
+  assert.match(home, /\[Key\]\(\/staff\/key\)/)
+  // Among teachers' pages, and from a wider page into a narrower one, the text is copied.
+  assert.match(staged('staff/plan.md'), /SECRET answers\.[\s\S]*Guide text\./)
+  // The embed's link counts as a link.
+  assert.match(staged('guide.md'), /backlinks: \[.*"link":"\/"/)
 })

@@ -1,0 +1,22 @@
+/* `![[Page]]`: another page's text, set apart, under a link to where it lives. */
+.mdbook-embed {
+  margin: 16px 0;
+  padding: 4px 16px;
+  border-left: 3px solid var(--vp-c-divider);
+  border-radius: 0 8px 8px 0;
+  background: var(--vp-c-bg-soft);
+}
+.vp-doc .mdbook-embed > p:first-child {
+  margin: 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.vp-doc .mdbook-embed > p:first-child::before {
+  content: '↳ ';
+  color: var(--vp-c-text-2);
+}
+@media print {
+  .mdbook-embed {
+    background: none;
+  }
+}
