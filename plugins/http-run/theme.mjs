@@ -154,11 +154,57 @@ async function run(block, { options, base }) {
   }
 }
 
+// A link to a titled request (from the page outline, or a pasted URL) must show
+// the request, not a closed row.
+function openTarget() {
+  let id
+  try {
+    id = decodeURIComponent(location.hash.slice(1))
+  } catch {
+    return
+  }
+  const block = id && document.getElementById(id)?.closest('details.mdbook-http-run')
+  if (block) block.open = true
+}
+
+// "Expand all / Collapse all", before the first titled request, once a page has
+// enough of them to need it.
+const TOOLS_FROM = 3
+function addTools() {
+  const blocks = [...document.querySelectorAll('.vp-doc details.mdbook-http-run')]
+  const old = document.querySelector('.mdbook-http-run-tools')
+  if (blocks.length < TOOLS_FROM) return old?.remove()
+  if (old) return
+  const bar = el('div', 'mdbook-http-run-tools')
+  const all = (open) => () =>
+    document.querySelectorAll('.vp-doc details.mdbook-http-run').forEach((b) => (b.open = open))
+  for (const [label, open] of [['Expand all', true], ['Collapse all', false]]) {
+    const btn = el('button', null, label)
+    btn.type = 'button'
+    btn.addEventListener('click', all(open))
+    bar.append(btn)
+  }
+  bar.append(el('span', null, `${blocks.length} requests`))
+  blocks[0].before(bar)
+}
+
+let listening = false
+
 export default {
   onPage(ctx) {
     document.querySelectorAll('.mdbook-http-run:not([data-ready])').forEach((block) => {
       block.dataset.ready = ''
       block.querySelector('.mdbook-http-run-btn')?.addEventListener('click', () => run(block, ctx))
     })
+    addTools()
+    openTarget()
+    if (!listening) {
+      listening = true
+      window.addEventListener('hashchange', openTarget)
+      // The outline changes the hash with pushState, which fires no hashchange.
+      document.addEventListener('click', (e) => {
+        if (e.target.closest?.('a[href*="#"]')) setTimeout(openTarget, 0)
+      })
+    }
   }
 }

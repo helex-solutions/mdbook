@@ -17,7 +17,7 @@ import {
 } from '../src/plugins.mjs'
 import { createHandler } from '../src/serve.mjs'
 import { applyMarkdown } from '../src/markdown/index.mjs'
-import httpRun, { parseRequest, allowedOrigins } from '../plugins/http-run/index.mjs'
+import httpRun, { parseRequest, allowedOrigins, parseInfo, titleId } from '../plugins/http-run/index.mjs'
 
 // ------------------------------------------------------------- the switch ---
 
@@ -256,4 +256,68 @@ test('server: behind a reverse proxy the forwarded host is the site\'s host', as
   assert.equal(ok.status, 200)
   const bad = await ask(siteUrl, body, { Origin: siteUrl, 'X-Forwarded-Host': 'docs.example.org' })
   assert.equal(bad.status, 403, 'the internal address is not the site once a public host is forwarded')
+})
+
+// ------------------------------------------------------- titled requests ---
+
+const mdWith = (options = {}) => {
+  const md = new MarkdownIt({ html: true })
+  applyMarkdown(md, { extraPlugins: markdownHooks([{ name: 'http-run', plugin: httpRun, options }]) })
+  return md
+}
+
+test('parseInfo: title in either quote style, and the open/collapsed words', () => {
+  assert.deepEqual(parseInfo('http run'), { title: null, open: null })
+  assert.deepEqual(parseInfo('http run title="Create a patient"'), { title: 'Create a patient', open: null })
+  assert.deepEqual(parseInfo("http run open title='An open one'"), { title: 'An open one', open: true })
+  assert.deepEqual(parseInfo('http run title="x" collapsed'), { title: 'x', open: false })
+  // The words inside a title are not flags.
+  assert.deepEqual(parseInfo('http run title="keep it open"'), { title: 'keep it open', open: null })
+})
+
+test('titleId: readable, accent-free, unique on a page', () => {
+  const used = new Set()
+  assert.equal(titleId('Loo patsient — Ülle', used), 'http-loo-patsient-ulle')
+  assert.equal(titleId('Loo patsient — Ülle', used), 'http-loo-patsient-ulle-2')
+  assert.equal(titleId('???', used), 'http-request')
+})
+
+test('a titled request is a collapsed row with a heading, method and path', () => {
+  const html = mdWith().render('## Patients\n\n```http run title="Search <b>{{x}}</b>"\nGET https://api.test/fhir/Patient?name=Tamm\n```\n')
+  assert.match(html, /<details class="mdbook-http-run is-titled" data-request="GET%20https[^"]*">/)
+  assert.ok(!/<details[^>]* open/.test(html))
+  assert.match(html, /<summary v-pre><h3 id="http-search-b-x-b" tabindex="-1" class="mdbook-http-run-title">/)
+  assert.match(html, /<span class="mdbook-http-run-method is-get ignore-header">GET<\/span>/)
+  assert.match(html, /<span class="mdbook-http-run-name">Search &lt;b&gt;\{\{x\}\}&lt;\/b&gt;<\/span>/)
+  assert.match(html, /<code class="mdbook-http-run-target ignore-header">\/fhir\/Patient\?name=Tamm<\/code>/)
+  assert.match(html, /mdbook-http-run-btn/)
+})
+
+test('heading level follows the section, capped at h3; ids do not repeat', () => {
+  const block = '```http run title="Same"\nGET /a\n```\n'
+  const html = mdWith().render(`${block}\n# Top\n\n${block}\n### Deep\n\n${block}`)
+  assert.deepEqual([...html.matchAll(/<(h\d) id="(http-[^"]+)"/g)].map((m) => [m[1], m[2]]), [
+    ['h2', 'http-same'],
+    ['h2', 'http-same-2'],
+    ['h3', 'http-same-3']
+  ])
+  // A second page starts its ids afresh.
+  assert.match(mdWith().render(block), /id="http-same"/)
+})
+
+test('open state: option sets the default, a word on the block overrides it', () => {
+  const a = '```http run title="A"\nGET /a\n```\n'
+  const open = '```http run title="B" open\nGET /b\n```\n'
+  const shut = '```http run title="C" collapsed\nGET /c\n```\n'
+  const isOpen = (html) => /<details[^>]* open>/.test(html)
+  assert.equal(isOpen(mdWith().render(a)), false)
+  assert.equal(isOpen(mdWith().render(open)), true)
+  assert.equal(isOpen(mdWith({ collapsed: false }).render(a)), true)
+  assert.equal(isOpen(mdWith({ collapsed: false }).render(shut)), false)
+})
+
+test('an untitled request is unchanged: no row, no heading', () => {
+  const html = mdWith().render('```http run\nGET /a\n```\n')
+  assert.match(html, /^<div class="mdbook-http-run" data-request=/)
+  assert.ok(!/<details|<h\d/.test(html))
 })

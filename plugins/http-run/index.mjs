@@ -9,6 +9,14 @@
 // (status, time, headers, body) appears beneath it. Without `run` in the info
 // string the fence is an ordinary code block.
 //
+// A title turns the block into a collapsible row — method, title, path — whose
+// title is a real heading, so it appears in the page outline and in search:
+//
+//   ```http run title="Create a patient"
+//
+// Titled requests start collapsed (`collapsed: false` in the options opens them
+// all); `open` or `collapsed` after the title settles one block either way.
+//
 // The request leaves the READER's browser, without cookies, so the target must
 // allow cross-origin calls. For one that does not, a site running `mdbook
 // serve` can name origins the server may call on the reader's behalf:
@@ -25,9 +33,49 @@
 // Listing an origin lets anyone who can reach the site's pages have the SERVER
 // send such a request to it — the caller chooses path, headers and body. List an
 // origin only if that is acceptable for everything reachable on it.
-export { parseRequest } from './request.mjs'
+import { parseRequest } from './request.mjs'
+
+export { parseRequest }
 
 export const RUN_INFO = /^http\s+run\b/i
+
+// The rest of the info string: `title="…"` (or '…'), and the bare words
+// `open` / `collapsed`.
+export function parseInfo(info) {
+  const rest = String(info || '').replace(RUN_INFO, '')
+  const title = /\btitle\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(rest)
+  const flags = rest.replace(/\btitle\s*=\s*(?:"[^"]*"|'[^']*')/, ' ')
+  return {
+    title: (title?.[1] ?? title?.[2] ?? '').trim() || null,
+    open: /(^|\s)open(\s|$)/i.test(flags) ? true : /(^|\s)collapsed(\s|$)/i.test(flags) ? false : null
+  }
+}
+
+// Heading id for a title: lower-case words joined by dashes, unique on the page.
+export function titleId(title, used) {
+  const base =
+    'http-' +
+    (title
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'request')
+  let id = base
+  for (let n = 2; used.has(id); n++) id = `${base}-${n}`
+  used.add(id)
+  return id
+}
+
+// What to show of the URL in a collapsed row: its path and query.
+function shortTarget(url) {
+  try {
+    const u = new URL(url, 'http://relative.invalid')
+    return decodeURI(u.pathname + u.search)
+  } catch {
+    return url
+  }
+}
 
 // `proxy` option -> a list of origins ('https://host[:port]'), bad entries dropped.
 export function allowedOrigins(options = {}) {
@@ -57,21 +105,47 @@ const TIMEOUT_MS = 15000
 export default {
   name: 'http-run',
 
-  markdown(md) {
+  markdown(md, ctx = {}) {
+    const collapsedByDefault = ctx.options?.collapsed !== false
     const esc = md.utils.escapeHtml
     const fence = md.renderer.rules.fence
     md.renderer.rules.fence = (tokens, idx, options, env, self) => {
       const token = tokens[idx]
       if (!RUN_INFO.test(token.info || '')) return fence(tokens, idx, options, env, self)
+      const info = parseInfo(token.info)
       token.info = 'http'
       // The request travels url-encoded: no braces or quotes for Vue or HTML to trip on.
-      return (
-        `<div class="mdbook-http-run" data-request="${esc(encodeURIComponent(token.content))}">` +
+      const data = `data-request="${esc(encodeURIComponent(token.content))}"`
+      const inner =
         fence(tokens, idx, options, env, self) +
         `<div class="mdbook-http-run-bar" v-pre><button type="button" class="mdbook-http-run-btn">Run</button>` +
         `<span class="mdbook-http-run-status" role="status"></span></div>` +
-        `<div class="mdbook-http-run-out" hidden v-pre></div>` +
-        `</div>`
+        `<div class="mdbook-http-run-out" hidden v-pre></div>`
+      if (!info.title) return `<div class="mdbook-http-run" ${data}>${inner}</div>`
+
+      // Titled: a collapsible row. The title is a heading one level below the
+      // section it sits in (never deeper than h3, the outline's default depth).
+      let level = 2
+      for (let i = idx - 1; i >= 0; i--) {
+        if (tokens[i].type === 'heading_open') {
+          level = Math.min(Math.max(Number(tokens[i].tag.slice(1)) + 1, 2), 3)
+          break
+        }
+      }
+      env.mdbookHttpRunIds ||= new Set()
+      const id = titleId(info.title, env.mdbookHttpRunIds)
+      const req = parseRequest(token.content)
+      const method = req?.method || 'HTTP'
+      const open = info.open ?? !collapsedByDefault
+      return (
+        `<details class="mdbook-http-run is-titled" ${data}${open ? ' open' : ''}>` +
+        `<summary v-pre><h${level} id="${id}" tabindex="-1" class="mdbook-http-run-title">` +
+        `<span class="mdbook-http-run-method is-${esc(method.toLowerCase())} ignore-header">${esc(method)}</span>` +
+        `<span class="mdbook-http-run-name">${esc(info.title)}</span>` +
+        (req ? `<code class="mdbook-http-run-target ignore-header">${esc(shortTarget(req.url))}</code>` : '') +
+        `</h${level}></summary>` +
+        inner +
+        `</details>`
       )
     }
   },

@@ -1068,6 +1068,28 @@ request and shows the status, the time taken, the response headers and the body 
 indented) beneath, with a copy button on the body. The format is the usual one: request line, headers, a blank line, then
 a body. Without `run` the block is an ordinary code sample.
 
+**Many requests on one page.** Give a request a title and it becomes one collapsible
+row showing the method, the title and the path:
+
+````markdown
+```http run title="Create a patient"
+POST https://api.example.org/Patient
+Content-Type: application/json
+
+{ "name": "Mari Tamm" }
+```
+````
+
+- The title is a real heading, one level below the section it sits in, so it is listed
+  under **On this page** and found by search. Following such a link opens the row.
+- Titled requests start collapsed. `collapsed: false` in the plugin's options opens them
+  all; the word `open` or `collapsed` after the title settles one block either way.
+- A page with three or more titled requests gets **Expand all / Collapse all** above the first.
+- A request without a title is shown in full, as before.
+- In print, a collapsed request shows only its row.
+
+How it behaves:
+
 - Nothing is sent until the reader presses Run.
 - The request is made **by the reader's browser**, without cookies. The target server
   must therefore allow cross-origin calls (CORS); public test servers usually do.
