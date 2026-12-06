@@ -14,3 +14,5 @@
 plugins:
   http-run: false
   quiz: false
+  math: false
+  wikilinks: false

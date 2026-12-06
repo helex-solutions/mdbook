@@ -16,7 +16,7 @@ import { transformGitbookCards } from './ingest/cards.mjs'
 import { transformFileEmbeds } from './ingest/file-embed.mjs'
 import { applySeoFrontmatter, deriveDescription } from './ingest/seo.mjs'
 import { auditLinks } from './ingest/links.mjs'
-import { buildLinkIndex, backlinksFor, graphFor } from './ingest/link-index.mjs'
+import { buildLinkIndex, backlinksFor, graphFor, linkOf } from './ingest/link-index.mjs'
 import { loadBibliography, applyBibliography } from './ingest/bibliography.mjs'
 import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
 import { expandConceptMatrices } from './ingest/concept-matrix.mjs'
@@ -174,7 +174,7 @@ export function dependencyRoot() {
 
 // Exported for tests: staging is where a page's access is resolved and where the
 // search-index decision is made, so the rule is exercised without a full build.
-export function stageContent(cfg, model, openapiSpecs = {}) {
+export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
   const staging = cfg.build.staging
   fs.rmSync(staging, { recursive: true, force: true })
   fs.mkdirSync(staging, { recursive: true })
@@ -223,10 +223,58 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
   // Who links to whom, over the whole site, before any page is written — a
   // page's "Linked from" depends on every other page. Access is resolved the
   // same way as below, so a gated page's title never reaches a wider audience.
+  // Plugins with a `content` hook rewrite a page's Markdown before anything
+  // else reads it — the link index included, so a link a plugin writes counts
+  // like any other. The hook gets the body without frontmatter, and a plain
+  // description of every page (see src/plugins.mjs).
+  const contentHooks = plugins.filter((p) => typeof p.plugin?.content === 'function')
+  const pluginWarnings = []
+  const rawText = (f) => f.content ?? (f.src?.endsWith('.md') ? fs.readFileSync(f.src, 'utf8') : '')
+  let pluginPages = null
+  const describePages = () =>
+    model.contentFiles
+      .filter((f) => f.dest?.endsWith('.md') && !f.redirect && !f.pdf)
+      .map((f) => {
+        const body = rawText(f).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+        const h1 = body.match(/^#\s+(.+?)\s*(?:\{[^}]*\})?\s*$/m)?.[1]
+        const stem = path.posix.basename(f.dest, '.md')
+        return {
+          dest: f.dest,
+          link: linkOf(f.dest),
+          lang: f.lang || null,
+          mount: f.mount ?? null,
+          names: [
+            f.title,
+            h1?.replace(/[*_`]/g, ''),
+            stem === 'index' ? path.posix.basename(path.posix.dirname(f.dest)) : stem,
+            f.src ? path.basename(f.src, '.md') : null
+          ].filter((n) => n && !/^(index|readme|\.)$/i.test(n))
+        }
+      })
+  const applyContent = (text, f) => {
+    if (!contentHooks.length) return text
+    pluginPages ||= describePages()
+    const fm = text.match(/^(---\r?\n[\s\S]*?\r?\n---\r?\n?)([\s\S]*)$/)
+    let body = fm ? fm[2] : text
+    for (const p of contentHooks) {
+      p.shared ||= {}
+      const out = p.plugin.content(body, {
+        name: p.name,
+        options: p.options || {},
+        base: cfg.site.base,
+        page: { dest: f.dest, lang: f.lang || null, mount: f.mount ?? null },
+        pages: pluginPages,
+        shared: p.shared,
+        warn: (msg) => pluginWarnings.push(`${f.dest}: ${msg}`)
+      })
+      if (typeof out === 'string') body = out
+    }
+    return fm ? fm[1] + body : body
+  }
   const linkIndex = cfg.links
     ? buildLinkIndex(model.contentFiles, {
         base: cfg.site.base,
-        readText: (f) => f.content ?? (f.src?.endsWith('.md') ? fs.readFileSync(f.src, 'utf8') : ''),
+        readText: (f) => applyContent(rawText(f), f),
         accessOf: (f, text) =>
           aclOpts
             ? resolveAccess(f.dest, {
@@ -277,6 +325,7 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
           warn: (msg) => diagramWarnings.push(`${f.dest}: ${msg}`)
         })
       }
+      text = applyContent(text, f)
       // Expand {% openapi %} blocks before hardening, so text pulled out of a
       // spec is sanitized on the same terms as authored prose.
       if (cfg.openapi) text = expandOpenapi(text, openapiSpecs, {
@@ -393,6 +442,13 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
 
   // A diagram macro that resolved to nothing already renders a named placeholder;
   // say so at build time too, so it is not left for a reader to find.
+  // The same page is read twice when the link index is on; report each once.
+  const uniqueWarnings = [...new Set(pluginWarnings)]
+  if (uniqueWarnings.length) {
+    log(pc.yellow(`${uniqueWarnings.length} link(s) or reference(s) written for a plugin did not resolve:`))
+    for (const w of uniqueWarnings.slice(0, 25)) console.log(`  ${w}`)
+    if (uniqueWarnings.length > 25) console.log(`  … and ${uniqueWarnings.length - 25} more`)
+  }
   if (diagramWarnings.length) {
     log(pc.yellow(`${diagramWarnings.length} diagram macro(s) did not resolve:`))
     for (const w of diagramWarnings.slice(0, 25)) console.log(`  ${pc.dim(w)}`)
@@ -509,7 +565,7 @@ async function prepare(projectRoot, overrides = {}) {
     )
   }
   if (cfg.pdf) await checkPdfService(cfg)
-  const staging = stageContent(cfg, model, openapiSpecs)
+  const staging = stageContent(cfg, model, openapiSpecs, await loadPlugins(cfg.plugins))
   if (cfg.source.format === 'owliki' && cfg.txServer) {
     log(`expanding {{csc}}/{{vsc}} from ${pc.dim(cfg.txServer)}`)
     await expandConceptMatrices(staging, cfg.txServer)

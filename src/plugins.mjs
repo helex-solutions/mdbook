@@ -8,6 +8,10 @@
 // A plugin is a folder with an `index.mjs` whose default export may define:
 //
 //   name                     the folder name
+//   content(text, ctx)       build: rewrite a page's Markdown (its body, without
+//                            frontmatter) before anything else reads it; ctx adds
+//                            { page, pages, shared, warn } — `pages` is every
+//                            page as { dest, link, names, lang, mount }
 //   markdown(md, ctx)        build: add markdown-it rules
 //   theme: './theme.mjs'     browser: a module, relative to the folder, whose
 //                            default export is { slots?, onPage? }
