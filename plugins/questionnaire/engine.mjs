@@ -179,6 +179,15 @@ function linkExpressions(scores, index, warn) {
     delete s.after
     delete s.loop
   }
+  // A score built on other scores reads their questions too: it is not
+  // complete before they are.
+  const readsOf = (s, seen = new Set()) => {
+    if (seen.has(s.id)) return []
+    seen.add(s.id)
+    const own = s.reads || s.linkIds || []
+    return [...own, ...(s.after || []).flatMap((d) => (byId.get(d) ? readsOf(byId.get(d), seen) : []))]
+  }
+  for (const s of scores) if (s.expression && s.after) s.reads = [...new Set(readsOf(s))]
 }
 
 // A FHIR Questionnaire -> the model. `extra.scores[id]` adds what FHIR has no
@@ -561,6 +570,8 @@ function expressionScore(s, env, done, answers, on) {
   } catch {
     value = undefined
   }
+  // Nothing to show before the scores it builds on are there.
+  if (!ready) value = undefined
   if (value !== undefined) value = round(value)
   return finish(s, value, answered, ids.length, { ready })
 }

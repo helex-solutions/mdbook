@@ -134,12 +134,15 @@ test('scores: expressions beside weight sums, with variables, other scores and t
   assert.deepEqual(by.bmi.reads.sort(), ['height', 'weight'], 'through %h, not through the unused variable')
   assert.deepEqual(by.bmi.vars.map((v) => v.name), ['h'], 'only the variables it uses are kept')
   assert.deepEqual([by.flag.after, by.twice.after, by.later.after], [['p1'], ['p1'], ['twice']])
+  assert.deepEqual(by.later.reads.sort(), ['a', 'b'], 'a score built on scores reads their questions')
   // `later` is listed before nothing it needs, but waits for it all the same.
   const values = (answers) => Object.fromEntries(computeScores(m, answers).map((r) => [r.id, r.valid ? r.value : null]))
   assert.deepEqual(values({ a: 2, b: 1, height: 180, weight: 81 }), { p1: 3, bmi: 25, flag: 1, twice: 6, later: 7 })
   assert.deepEqual(values({ a: 0, b: 1 }), { p1: 1, bmi: null, flag: 0, twice: 2, later: 3 })
-  // A score that builds on an invalid score is not valid, whatever it computes.
+  // A score that builds on an invalid score has no value at all, whatever it would compute.
   assert.deepEqual(values({ a: 2 }), { p1: null, bmi: null, flag: null, twice: null, later: null })
+  const flag = computeScores(m, { a: 2 }).find((r) => r.id === 'flag')
+  assert.deepEqual([flag.value, flag.answered, flag.required], [undefined, 1, 2])
   // The response carries the valid ones as numbers.
   const qr = buildResponse(m, { a: 2, b: 2, height: 200, weight: 80 })
   assert.deepEqual(qr.item.filter((i) => ['bmi', 'later'].includes(i.linkId)).map((i) => i.answer[0]), [{ valueDecimal: 20 }, { valueInteger: 9 }])
