@@ -60,6 +60,7 @@ Pick the one that matches how the site is published:
 | **GitHub Action** | the site builds in CI (Pages, or rsync to your own server) | nothing — [Quick start](#quick-start--a-new-project) |
 | **`npx`** | local authoring and preview | Node ≥ 20 |
 | **Docker** | you host it yourself, especially with authentication | a container runtime |
+| **Image in another CI** | GitLab, Codeberg, Forgejo, Woodpecker | the image as the job container — [recipes](docs/deployment.md#other-forges-gitlab-codeberg-forgejo-woodpecker) |
 
 ```bash
 # Local — no install; npx fetches the repo and runs it

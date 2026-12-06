@@ -18,14 +18,22 @@ inputs:
     default: ''
   base:
     description: >-
-      Site base path. Leave empty to auto-detect: /<repo>/ for a GitHub project
-      page, or / for a custom domain (CNAME) or an <owner>.github.io page.
+      Site base path. Leave empty to auto-detect: /<repo>/ for a GitHub or
+      Codeberg project page, or / for a custom domain (CNAME), an
+      <owner>.github.io page or a Codeberg `pages` repository.
     required: false
     default: ''
   node-version:
     description: Node.js version to build with.
     required: false
     default: '26'
+  setup-node:
+    description: >-
+      Install Node.js with actions/setup-node first. Set to 'false' on a runner
+      whose image already has Node ≥ 20 — e.g. a Forgejo or Gitea runner that
+      cannot fetch actions/setup-node.
+    required: false
+    default: 'true'
   deploy-target:
     description: >-
       Publish the built site to a Linux server over SSH: rsync destination in
@@ -59,6 +67,7 @@ runs:
   using: composite
   steps:
     - name: Set up Node.js
+      if: inputs.setup-node != 'false'
       uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version }}

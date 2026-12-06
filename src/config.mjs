@@ -1,5 +1,6 @@
 // Loads and normalizes a project's `.mdbook/` configuration.
 import { resolvePlugins } from './plugins.mjs'
+import { forgeTarget } from './forge.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import yaml from 'js-yaml'
@@ -261,7 +262,7 @@ function normalizeBase(base) {
 
 const CNAME_PATHS = ['CNAME', 'public/CNAME', '.gitbook/assets/CNAME']
 
-// A GitHub Pages custom domain (a CNAME file) means the site is served at the
+// A custom domain (a CNAME file, as GitHub and Codeberg Pages read it) means the site is served at the
 // domain root, so base is '/'.
 function hasCname(projectRoot) {
   return CNAME_PATHS.some((p) => fs.existsSync(path.join(projectRoot, p)))
@@ -283,37 +284,28 @@ function readCname(projectRoot) {
 // for the sitemap, canonical links and Open Graph tags. Precedence:
 //   1. explicit site.url in config
 //   2. CNAME custom domain -> https://<domain>/<base>
-//   3. GitHub Actions -> https://<owner>.github.io/<base>
+//   3. the forge running the build: GitHub, GitLab or Codeberg Pages (src/forge.mjs)
 //   4. null (local/unknown: relative-only, sitemap/canonical skipped)
 export function resolveSiteUrl({ explicit, projectRoot, base }) {
   if (explicit) return explicit.endsWith('/') ? explicit : explicit + '/'
-  let origin = null
   const cname = readCname(projectRoot)
-  const repo = process.env.GITHUB_REPOSITORY
-  if (cname) origin = `https://${cname}`
-  else if (process.env.GITHUB_ACTIONS === 'true' && repo?.includes('/')) {
-    origin = `https://${repo.split('/')[0].toLowerCase()}.github.io`
-  }
+  const origin = cname ? `https://${cname}` : forgeTarget()?.origin
   return origin ? origin + base : null
 }
 
 // Resolve the site base path. Precedence:
 //   1. explicit --base / site.base in config
 //   2. MDBOOK_BASE env
-//   3. GitHub Actions: /<repo>/ for a project page ('/' for a custom domain or
-//      an <owner>.github.io user/org page)
-//   4. '/'
+//   3. a CNAME file: '/' (a custom domain serves the site at its root)
+//   4. the forge running the build (src/forge.mjs): /<repo>/ for a project
+//      page, '/' for a user or org page
+//   5. '/'
 export function resolveBase({ explicit, projectRoot }) {
   if (explicit != null) return normalizeBase(explicit)
   if (process.env.MDBOOK_BASE) return normalizeBase(process.env.MDBOOK_BASE)
-  const repo = process.env.GITHUB_REPOSITORY
-  if (process.env.GITHUB_ACTIONS === 'true' && repo?.includes('/')) {
-    const [owner, name] = repo.split('/')
-    if (hasCname(projectRoot)) return '/'
-    if (name.toLowerCase() === `${owner.toLowerCase()}.github.io`) return '/'
-    return normalizeBase(name)
-  }
-  return '/'
+  const target = forgeTarget()
+  if (!target || hasCname(projectRoot)) return '/'
+  return normalizeBase(target.base)
 }
 
 // `links: true | false | { backlinks, graph }` -> { backlinks, graph } or null.
