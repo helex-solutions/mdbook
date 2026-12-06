@@ -41,6 +41,16 @@
 //   - An embed inside an embedded page is followed, three levels deep; a page
 //     that would contain itself is not.
 //   - `![[…]]` inside a sentence, a table or a list is left as written.
+//
+// Images. `![[wave.png]]` shows an image, anywhere in a line:
+//   ![[wave.png]]               found by its file name anywhere in the project,
+//                               the copy nearest the page first
+//   ![[img/wave.png]]           or by its path, from the page
+//   ![[wave.png|300]]           300 pixels wide (`300x200`: wide and high)
+//   ![[wave.png|A sine wave]]   with that text for readers who cannot see it
+// It becomes an ordinary Markdown image, which the build copies into the site.
+// An image under a stricter access rule than the page is not shown, and the
+// build says so.
 
 const norm = (s) =>
   String(s)
@@ -134,6 +144,37 @@ function mapProse(text, fn) {
 }
 
 const escLabel = (s) => s.replace(/([\[\]])/g, '\\$1')
+
+const IMAGE_EMBED = /!\[\[([^\[\]\n|#]+?\.(?:png|jpe?g|gif|svg|webp|avif|bmp|ico))(?:\|([^\[\]\n]*))?\]\]/gi
+const SIZE = /^(\d{1,5})(?:x(\d{1,5}))?$/
+
+// `![[wave.png|…]]` -> `![alt](./img/wave.png){width=…}`, seen from page `from`.
+export function embedImages(text, from, io) {
+  if (!text.includes('![[') || !io.findFile) return text
+  return mapProse(text, (prose) =>
+    prose.replace(IMAGE_EMBED, (written, name, opts = '') => {
+      let alt = ''
+      let size = null
+      for (const part of opts.split('|').map((x) => x.trim()).filter(Boolean)) {
+        const m = SIZE.exec(part)
+        if (m) size = m
+        else alt = part
+      }
+      const shown = (alt || name.replace(/^.*\//, '')).replace(/[[\]*_`]/g, '')
+      const file = io.findFile(name.trim(), from.dest)
+      if (!file) {
+        io.warn(`${written} did not resolve to a file`)
+        return `*${shown}*`
+      }
+      if (!file.allowed) {
+        io.warn(`${written} is under a stricter access rule than this page; it is not shown`)
+        return `*${shown}*`
+      }
+      const attrs = size ? `{width=${size[1]}${size[2] ? ` height=${size[2]}` : ''}}` : ''
+      return `![${alt.replace(/[[\]]/g, '')}](${file.url})${attrs}`
+    })
+  )
+}
 
 // Rewrite one page's wikilinks. Returns the new text; calls warn(name) for
 // each name that matches no page.
@@ -295,6 +336,7 @@ export function embed(text, from, io, host = from, stack = [from.dest]) {
         // The page's own title is the link above the text.
         body = body.replace(/^\s*#\s+.*(?:\n|$)/, '')
       }
+      body = embedImages(body, page, io)
       body = embed(body, page, io, host, [...stack, page.dest])
       body = rewrite(body, page, io.resolve, (n) => io.warn(`[[${n}]] (in the embedded ${page.dest}) did not resolve to a page`))
       // Re-pointed one level at a time: an inner embed was already made to fit this page's text.
@@ -313,9 +355,10 @@ export default {
       ctx.warn(`alias "${alias}" of ${owner.dest} is also the name of ${page.dest}; the name wins`)
     )
     const resolve = ctx.shared.resolve
-    const withEmbeds = ctx.bodyOf
-      ? embed(text, ctx.page, { resolve, bodyOf: ctx.bodyOf, mayInclude: ctx.mayInclude, warn: ctx.warn })
-      : text
+    const io = { resolve, bodyOf: ctx.bodyOf, mayInclude: ctx.mayInclude, findFile: ctx.findFile, warn: ctx.warn }
+    // Images first: an image on a line of its own is not a page to embed.
+    const withImages = embedImages(text, ctx.page, io)
+    const withEmbeds = ctx.bodyOf ? embed(withImages, ctx.page, io) : withImages
     return rewrite(withEmbeds, ctx.page, resolve, (name) => ctx.warn(`[[${name}]] did not resolve to a page`))
   },
 

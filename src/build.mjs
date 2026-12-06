@@ -18,6 +18,8 @@ import { applySeoFrontmatter, deriveDescription } from './ingest/seo.mjs'
 import { auditLinks } from './ingest/links.mjs'
 import { buildLinkIndex, backlinksFor, graphFor, linkOf } from './ingest/link-index.mjs'
 import { loadBibliography, applyBibliography } from './ingest/bibliography.mjs'
+import { buildPrerequisites } from './ingest/prerequisites.mjs'
+import { copyPageImages, makeFileFinder } from './ingest/page-images.mjs'
 import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
 import { expandConceptMatrices } from './ingest/concept-matrix.mjs'
 import { loadOpenapiSpecs, authFromSchemes } from './ingest/openapi.mjs'
@@ -224,6 +226,7 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
   // manifest, the search index and the page agree. See docs/auth-design.md.
   const aclEntries = []
   const aclAssets = []
+  const sameAudience = (a, b) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b)
   const aclOpts = cfg.auth
     ? { rules: cfg.auth.rules, siteDefault: cfg.auth.access }
     : null
@@ -294,6 +297,12 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
   }
   // A file beside the page (or under the project), for a plugin that draws
   // something from a data file. Never outside the project folder.
+  // Files by the name an Obsidian embed gives them (`![[wave.png]]`), and who
+  // may see one: an image is a file of the site, gated by its path's rule.
+  const findFile = makeFileFinder(cfg.projectRoot, { isExcluded: makeExcluder(cfg.source?.exclude || []) })
+  const accessOfPath = (rel) => (aclOpts ? resolveAccess(rel, { pageAccess: null, ...aclOpts }) : 'public')
+  const srcRelOf = (f) => (f?.src ? path.relative(cfg.projectRoot, f.src).split(path.sep).join('/') : f?.dest || '')
+  const imageWarnings = []
   const readBeside = (f, rel) => {
     const from = f.src ? path.dirname(f.src) : cfg.projectRoot
     const abs = String(rel).startsWith('/') ? path.join(cfg.projectRoot, String(rel)) : path.resolve(from, String(rel))
@@ -321,6 +330,16 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
         },
         readFile: (rel) => readBeside(f, rel),
         bodyOf,
+        // A file named as an Obsidian embed names it, seen from page `dest`:
+        // { url } relative to that page, and whether this page's readers may see it.
+        findFile: (name, dest = f.dest) => {
+          const from = fileByDest.get(dest) || f
+          const rel = findFile(name, srcRelOf(from))
+          if (!rel) return null
+          const up = path.posix.relative(path.posix.dirname(srcRelOf(from)), rel)
+          const url = (up.startsWith('.') ? up : `./${up}`).split('/').map((seg) => (seg === '.' || seg === '..' ? seg : encodeURIComponent(seg))).join('/')
+          return { url, path: rel, allowed: coversAudience(accessOfPath(rel), accessOfFile(f, rawText(f))) }
+        },
         // True when everyone who may read this page may read that one too.
         mayInclude: (dest) => {
           const t = fileByDest.get(dest)
@@ -337,6 +356,12 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
     }
     return fm ? fm[1] + body : body
   }
+  // What to read first: from each page's `prerequisites:`, for every page that
+  // names some or is named.
+  const prerequisites = buildPrerequisites((pluginPages ||= describePages()), {
+    readText: (dest) => rawText(fileByDest.get(dest)),
+    base: cfg.site.base
+  })
   const linkIndex = cfg.links
     ? buildLinkIndex(model.contentFiles, {
         base: cfg.site.base,
@@ -433,6 +458,9 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
       if (crumbs.length) extra.breadcrumbs = crumbs
       const related = relatedFor(f, docIndex, text, model.folderLabels || {})
       if (related.length) extra.related = related
+      const needs = prerequisites.of(f.dest)
+      // Beside the author's own `prerequisites:`, which stays as written.
+      if (needs) extra.prerequisiteLinks = needs
       if (linkIndex && !f.pdf) {
         if (cfg.links.backlinks) {
           const backlinks = backlinksFor(f.dest, linkIndex)
@@ -442,6 +470,26 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
           const graph = graphFor(f.dest, linkIndex)
           if (graph) extra.graph = graph
         }
+      }
+      // Images beside the page that it shows, copied as the page says where they are.
+      if (f.src) {
+        text = copyPageImages(text, {
+          srcDir: path.dirname(f.src),
+          stagedDir: path.dirname(dest),
+          root: cfg.projectRoot,
+          staging,
+          allow: (rel) => !aclOpts || coversAudience(accessOfPath(rel), access),
+          // Bundled files are open to the whole site: a gated image stays at its path.
+          gate: (rel) => {
+            if (!aclOpts) return null
+            const own = accessOfPath(rel)
+            return isProtected(own) && !sameAudience(own, aclOpts.siteDefault) ? own : null
+          },
+          onGated: (route, own) => {
+            if (!aclAssets.some((a) => a.prefix === route)) aclAssets.push({ prefix: route, access: own })
+          },
+          warn: (msg) => imageWarnings.push(`${f.dest}: ${msg}`)
+        })
       }
       text = applySeoFrontmatter(text, {
         title: f.title,
@@ -519,6 +567,18 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
     log(pc.yellow(`${diagramWarnings.length} diagram macro(s) did not resolve:`))
     for (const w of diagramWarnings.slice(0, 25)) console.log(`  ${pc.dim(w)}`)
     if (diagramWarnings.length > 25) console.log(`  … and ${diagramWarnings.length - 25} more`)
+  }
+
+  if (imageWarnings.length) {
+    log(pc.yellow(`${imageWarnings.length} image(s) were not shown:`))
+    for (const line of imageWarnings.slice(0, 25)) console.log(`  ${pc.dim(line)}`)
+    if (imageWarnings.length > 25) console.log(`  … and ${imageWarnings.length - 25} more`)
+  }
+  if (prerequisites.warnings.length) {
+    const w = prerequisites.warnings
+    log(pc.yellow(`${w.length} prerequisite(s) could not be followed:`))
+    for (const line of w.slice(0, 25)) console.log(`  ${pc.dim(line)}`)
+    if (w.length > 25) console.log(`  … and ${w.length - 25} more`)
   }
 
   if (unknownCitations.length) {

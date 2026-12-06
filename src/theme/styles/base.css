@@ -201,6 +201,36 @@ a.mdbook-crumb:hover {
 
 /* Related pages — cross-links to the same subject in other sections
    (see src/theme/related.mjs). */
+/* Prerequisites (src/theme/prerequisites.mjs): what to read first, and what
+   the page leads on to. */
+.mdbook-prereq {
+  margin: 0 0 24px;
+  padding: 10px 16px;
+  border-left: 3px solid var(--vp-c-brand-1);
+  border-radius: 0 8px 8px 0;
+  background: var(--vp-c-bg-soft);
+  font-size: 14px;
+}
+.mdbook-prereq.is-next {
+  margin: 32px 0 0;
+}
+.vp-doc .mdbook-prereq-line {
+  margin: 0;
+  line-height: 1.6;
+}
+.mdbook-prereq-path summary {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+  cursor: pointer;
+}
+.vp-doc .mdbook-prereq-path ol {
+  margin: 6px 0 2px;
+}
+.mdbook-present .mdbook-prereq {
+  display: none !important;
+}
+
 .mdbook-related {
   margin-top: 40px;
   padding: 16px 20px;
@@ -347,6 +377,44 @@ a.mdbook-crumb:hover {
 }
 /* Presentation mode has its own sizing; keep the control out of the way. */
 .mdbook-present .mdbook-zoom { display: none !important; }
+
+/* Slides from one page (src/theme/slides.mjs): the blocks of the other slides
+   stay laid out, off screen, so a diagram on them keeps its size. */
+.mdbook-slides .mdbook-slide-off {
+  position: absolute !important;
+  left: -10000px !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+}
+.mdbook-slides .mdbook-slide-break {
+  display: none !important;
+}
+.mdbook-slides .VPDoc .vp-doc {
+  font-size: 1.25rem;
+  line-height: 1.6;
+}
+.mdbook-slides .VPDoc {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+}
+.mdbook-slides .VPDoc > .container {
+  width: 100%;
+}
+.mp-count {
+  min-width: 56px;
+  padding: 0 10px;
+  border-radius: 20px;
+  font-size: 13px;
+  line-height: 32px;
+  text-align: center;
+  color: var(--vp-c-text-2);
+  background: var(--vp-c-bg);
+  border: 1px solid var(--vp-c-divider);
+}
 
 /* ── Code citations (src/markdown/code-citation.mjs) ───────────────────────
    A fence whose info string names a source file gets that path as a caption

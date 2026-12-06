@@ -456,6 +456,28 @@ under a **Related** block — so `specifications/acc/ACC.11-…` and
 (`ACC.11`, `ACC.11.3`) and dashed (`ACC-US-010`, `FLOW-BP-003`); pages without one simply get
 no Related block.
 
+**Prerequisites.** A page can name what to read before it:
+
+```yaml
+---
+prerequisites:
+  - Sampling theorem        # a page's title, file name or alias
+  - "[[Units]]"             # the same, written as a wikilink
+  - ../basics/notation.md   # or a link
+---
+```
+
+The page then shows **Before this page** above its text, with the whole path — prerequisites of
+prerequisites, each after what it needs — folded underneath when it is longer. Each named page
+shows **Leads on to** below its text. No plugin and no config: it is worked out when the site is
+built, within the page's own language and space.
+
+- A name that matches no page, a page naming itself, and prerequisites that go round in a circle
+  are reported in the build log. The build goes on; a circle is cut where it was found.
+- On a site with sign-in, a title is shown on a page only if it is public or under exactly the
+  same rule, as for "Linked from".
+- Not in presentation mode. The link graph does not draw prerequisites differently from links.
+
 **Owliki layout.** An Owliki wiki export — or a hand-authored equivalent — is `space.json`
 (space metadata), `pages.json` (the page tree) and one markdown file per page. The metadata
 and page directories are configurable:
@@ -1095,7 +1117,7 @@ served. A name mdbook does not ship fails the build and lists the ones it does.
 | [`http-run`](#http-run--a-request-the-reader-can-run) | A Run button on ```` ```http run ```` code blocks |
 | [`quiz`](#quiz--a-self-check-on-the-page) | ```` ```quiz ```` blocks become questions the reader answers and checks |
 | [`math`](#math--formulas) | `$…$` and `$$…$$` formulas, typeset at build time |
-| [`wikilinks`](#wikilinks--page-links) | `[[Page]]` links, aliases and `![[Page]]` embeds, counted by "Linked from" and the link graph |
+| [`wikilinks`](#wikilinks--page-links) | `[[Page]]` links, aliases, `![[Page]]` embeds and `![[image.png]]`, counted by "Linked from" and the link graph |
 | [`feedback`](#feedback--was-this-page-useful) | A yes/no question with an optional note under each page; needs `mdbook serve` |
 | [`comments`](#comments--a-discussion-kept-on-your-own-server) | A discussion under each page for signed-in readers; needs `mdbook serve` and `auth:` |
 | [`questionnaire`](#questionnaire--a-fhir-questionnaire-as-a-form) | A FHIR `Questionnaire` drawn as a form with a live score; under `mdbook serve` the response is stored and can be sent to a FHIR server |
@@ -1287,8 +1309,29 @@ under a link to the page; `![[Page#Heading]]` shows one section.
 - Relative links and images in it are re-pointed from the embedding page.
 - An embed inside an embedded page is followed, three levels deep; a page is never
   embedded into itself.
-- `![[…]]` inside a sentence, a list item or a table cell is left as written. Embedding
-  an image file this way is not supported: write `![](picture.png)`.
+- `![[Page]]` inside a sentence, a list item or a table cell is left as written.
+
+**Images.** `![[wave.png]]` shows an image, anywhere in a line:
+
+| Written | Shows |
+|---|---|
+| `![[wave.png]]` | the file of that name anywhere in the project, the copy nearest the page first |
+| `![[img/wave.png]]` | the file at that path, from the page |
+| `![[wave.png\|300]]` | 300 pixels wide; `300x200` sets the height too |
+| `![[wave.png\|A sine wave]]` | with that text for readers who cannot see it |
+
+It becomes an ordinary Markdown image. An image under a stricter access rule than the page
+(a teachers-only folder, on a page every reader opens) is not shown, and the build log says so.
+A name that matches no file is reported too.
+
+**Images beside pages.** With or without this plugin, an image kept next to the pages — not in
+`.gitbook/assets` — is copied into the site when a page shows it (`![](img/wave.png)`), under
+the same access check. In v1.14 and earlier such an image was dropped and its alt text shown
+instead, so upgrading publishes images that sites already pointed at.
+
+On a site with sign-in, an image open to the whole site is bundled with the site's other files.
+An image under a rule of its own (`staff/key.png` under `staff/**: [teacher]`) is published at
+its own path, `/staff/key.png`, and `mdbook serve` holds it to that rule, as it does the page.
 
 ### `feedback` — "Was this page useful?"
 
@@ -1401,16 +1444,38 @@ What it reads: `display`, `group`, `choice` / `coding` / `open-choice` with
 `answerOption`, `boolean`, `string`, `text`, `integer`, `decimal`, `date`, `dateTime`,
 `time`, `url`; `required`, `repeats` on a choice, `maxLength`, `minValue` / `maxValue`;
 `enableWhen` with `enableBehavior`; answer weights as `itemWeight` (R5) or `ordinalValue`
-(R4). A score is a read-only `integer` or `decimal` item whose `calculatedExpression` is
-the sum of the weights of listed items, optionally times a constant:
+(R4). A score is a read-only `integer` or `decimal` item with a `calculatedExpression`.
+The common one, a sum of answer weights, also gets its range worked out:
 
 ```
 %resource.item.where(linkId in ('q1' | 'q2')).answer.value.weight().sum()
 ```
 
+Other expressions are computed by mdbook's own small FHIRPath evaluator, the same code in the
+browser and on the server:
+
+```
+(%resource.repeat(item).where(linkId='weight').answer.value / (%height / 100).power(2)).round(1)
+iif(%scores.part1 >= 5, %scores.part1 + %scores.part2, %scores.part1)
+```
+
+| In | Not in |
+|---|---|
+| paths, `where`, `select`, `repeat`, indexes `[0]` | dates and times, quantities with units |
+| `+ - * / div mod &`, comparisons, `and or xor implies`, `\|`, `in`, `contains` | `is`, `as`, `ofType` and other type functions |
+| `iif`, `exists`, `empty`, `all`, `count`, `sum`, `avg`, `min`, `max`, `first`, `last`, `distinct`, `not` | string functions |
+| `weight()`, `ordinal()`, `toInteger`, `toDecimal`, `round`, `abs`, `floor`, `ceiling`, `truncate`, `sqrt`, `power`, `ln`, `exp` | anything reaching outside the response |
+| SDC `variable`s on the questionnaire or an item; `%scores.<id>` or the score's own linkId for another score | |
+
+- A score counts only when every question its expression names is answered (and shows),
+  and every score it builds on is valid. Scores are worked out in the order they need.
+- `minValue` / `maxValue` on the score item, or `min` / `max` in the scores file, give its range.
+- An expression outside the subset, an undeclared variable, or scores that read each other in
+  a circle are reported in the build log, and that score shows "Not computable here".
+- For a `graded` questionnaire, give the first score a maximum, or the results show the value alone.
+
 **Not supported**, and reported in the build log: `answerValueSet`, repeating groups,
-`quantity`, `reference`, `attachment`, and score expressions of any other shape (shown as
-"Not computable here"). There is no FHIRPath engine in mdbook.
+`quantity`, `reference`, `attachment`.
 
 **On a static host** nothing leaves the reader's browser. **Under `mdbook serve` with
 [sign-in](#authentication)** the answers are also stored on the server, and the form
@@ -1565,6 +1630,38 @@ on-this-page aside, leaving only the article.
 
 It stays on as you navigate and follows the site's light/dark theme. No configuration needed — the
 button is always available.
+
+**Slides from one page.** A page with `slides: true` in its frontmatter is shown one slide at a
+time in this mode, so a whole talk can be one page:
+
+```markdown
+---
+slides: true
+---
+
+# Sampling
+
+A talk in three slides.
+
+---
+
+## The theorem
+
+Sample at more than twice the highest frequency.
+
+---
+
+## Aliasing
+
+What goes wrong below that.
+```
+
+- A slide ends at a `---` line with a blank line above it. A page without such a line is cut
+  before each `##` heading instead. What comes before the first cut is the title slide.
+- **→** and **←** step through the slides first, then go on to the next or previous page. A
+  counter shows *2 / 3*, and the address carries `#slide-2`, so a reload stays on that slide.
+- Arrow keys in a form field or a group of choices (a quiz, a questionnaire) stay with that field.
+- Out of presentation mode, and on paper, the page reads as one page.
 
 ## How it works
 

@@ -38,7 +38,7 @@ function titleOf(f, text) {
 }
 
 // Resolve one href written on page `from` to a staged dest, or null.
-function resolveHref(href, from, { dests, slugs, base }) {
+export function resolveHref(href, from, { dests, slugs, base }) {
   if (href.startsWith('page:')) {
     const slug = href.slice(5).split(/[?#]/)[0].split('/').pop()
     const hits = slugs.get(`${from.lang || ''}\0${slug}`) || []
