@@ -1298,6 +1298,8 @@ write under the page. It needs `mdbook serve` with `auth:`; on a static host, un
   site is `private`, readers see only their own threads, whatever was written before.
 - **Comments follow the page.** A reader who may not open a page gets none of its
   comments, and is not told whether it has any.
+- **Editing** is for the author only. In `moderated` mode an edited comment waits for
+  approval again.
 - **Deleting** is for the author and for moderators, and removes the text from the
   server's disk. A comment that has answers leaves an empty "removed" line so the answers
   keep their place.
@@ -1310,7 +1312,12 @@ write under the page. It needs `mdbook serve` with `auth:`; on a static host, un
 - This is separate from [GitHub Discussions comments](#comments-github-discussions). If a
   site turns on both, both appear; choose one.
 
-Not built: notifications, editing a comment, and removing comments by age.
+- **Removal by age:** `retentionDays: 400` removes a thread, whole, that many days after
+  its last comment. Without it comments are kept until deleted.
+- **Moderators' inbox:** above the comments of any page a moderator sees "Waiting for
+  you": the pages with a comment to approve or a thread no moderator has answered.
+
+Not built: notifications by e-mail. The inbox is the only signal that something waits.
 
 ### Where plugins keep data
 
@@ -1321,8 +1328,8 @@ rebuild does not touch it.
 
 - **Keep it across deployments.** If a deployment replaces the project folder, point
   `MDBOOK_DATA` at a folder that survives, and back it up: it is the only copy.
-- In the Docker image the server runs as user 10001. Give it a folder that user may write
-  to and name it in `MDBOOK_DATA` (the `/site` volume may be read-only).
+- In the Docker image, keep it in a volume of its own, so the site volume can stay
+  read-only: `-e MDBOOK_DATA=/data -v mdbook-data:/data`.
 - One JSON file per page per plugin. It is sized for a course, not a forum.
 
 ### How a plugin is built

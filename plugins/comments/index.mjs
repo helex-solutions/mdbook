@@ -21,12 +21,18 @@
 //
 // Comments belong to a page and follow its access: whoever may not open the
 // page gets none of its comments. An author may delete their own comment and a
-// moderator any; deleting removes the text from the server's disk. Comments
-// are plain text.
+// moderator any; deleting removes the text from the server's disk. An author
+// may also rewrite their own comment. Comments are plain text.
+//
+//       retentionDays: 400      # remove a thread this long after its last comment
+//
+// Moderators get, above the comments of any page, a list of the pages where
+// something waits for them: a comment to approve, or a thread no moderator has
+// answered.
 import crypto from 'node:crypto'
-import { MODES, TEXT_MAX, modeOf, isModerator, listFor, add, remove, approve } from './rules.mjs'
+import { MODES, TEXT_MAX, modeOf, isModerator, listFor, add, remove, approve, edit, prune, waiting } from './rules.mjs'
 
-export { MODES, modeOf, isModerator, listFor, add, remove, approve }
+export { MODES, modeOf, isModerator, listFor, add, remove, approve, edit, prune, waiting }
 
 export const LABELS = {
   title: 'Comments',
@@ -36,6 +42,12 @@ export const LABELS = {
   reply: 'Reply',
   cancel: 'Cancel',
   delete: 'Delete',
+  edit: 'Edit',
+  save: 'Save',
+  edited: 'edited',
+  inbox: 'Waiting for you',
+  inboxPending: 'to approve',
+  inboxUnanswered: 'unanswered',
   confirmDelete: 'Delete this comment?',
   approve: 'Approve',
   pending: 'Waiting for approval',
@@ -64,13 +76,26 @@ function limiter(max, windowMs) {
   }
 }
 
+// `retentionDays` -> milliseconds, or 0 for "keep". Anything but a positive number fails.
+export function retentionOf(options = {}) {
+  if (options.retentionDays == null || options.retentionDays === false) return 0
+  const days = Number(options.retentionDays)
+  if (!Number.isFinite(days) || days <= 0) {
+    throw new Error(`comments: retentionDays must be a positive number of days — got "${options.retentionDays}".`)
+  }
+  return days * 24 * 60 * 60 * 1000
+}
+
 export default {
   name: 'comments',
 
   theme: './theme.mjs',
 
   // A wrong mode fails the build, not the first request.
-  clientOptions: (options) => ({ mode: modeOf(options), labels: labelsOf(options), max: TEXT_MAX }),
+  clientOptions: (options) => {
+    retentionOf(options)
+    return { mode: modeOf(options), labels: labelsOf(options), max: TEXT_MAX }
+  },
 
   serve({ options, store, auth, log }) {
     const mode = modeOf(options)
@@ -80,6 +105,32 @@ export default {
       return null
     }
     const allow = limiter(10, 60 * 1000)
+    const retention = retentionOf(options)
+    const cutoff = () => new Date(Date.now() - retention).toISOString()
+    // A document as it stands today: threads past their age are not shown even
+    // before the daily removal has taken them off the disk.
+    const fresh = (doc) => {
+      if (!retention) return doc
+      const next = prune(doc, cutoff())
+      return next === undefined ? doc : next
+    }
+    // Removal by age: once at start, then daily. Each page is also pruned
+    // whenever it is written to (below).
+    const sweep = async () => {
+      let removed = 0
+      for (const { key } of await store.entries()) {
+        await store.update(key, (doc) => {
+          const next = prune(doc, cutoff())
+          if (next !== undefined) removed++
+          return next
+        })
+      }
+      if (removed) log(`comments: removed threads older than ${options.retentionDays} day(s) on ${removed} page(s)`)
+    }
+    if (retention) {
+      sweep().catch((e) => log(`comments: removal by age failed — ${e.message}`))
+      setInterval(() => sweep().catch(() => {}), 24 * 60 * 60 * 1000).unref()
+    }
     return async (req, res, { path, url, session, json, readBody, canRead }) => {
       const viewer = { sub: session?.sub, moderator: isModerator(options, session) }
       if (path === '/list' && req.method === 'GET') {
@@ -88,10 +139,19 @@ export default {
         return json(200, {
           mode,
           me: session ? { name: session.name || session.sub, moderator: viewer.moderator } : null,
-          comments: listFor(await store.get(page), viewer, mode)
+          comments: listFor(fresh(await store.get(page)), viewer, mode)
         })
       }
-      if (req.method !== 'POST' || !['/add', '/delete', '/approve'].includes(path)) {
+      if (path === '/inbox' && req.method === 'GET') {
+        if (!viewer.moderator) return json(session ? 403 : 401, { error: 'not a moderator' })
+        const pages = (await store.entries())
+          .filter((d) => canRead(d.key))
+          .map((d) => ({ page: d.key, ...waiting(fresh(d.value)) }))
+          .filter((p) => p.pending || p.unanswered)
+          .sort((a, b) => b.latest.localeCompare(a.latest))
+        return json(200, { pages })
+      }
+      if (req.method !== 'POST' || !['/add', '/delete', '/approve', '/edit'].includes(path)) {
         return json(404, { error: 'not found' })
       }
       if (!session?.sub) return json(401, { error: 'sign in to comment' })
@@ -105,13 +165,17 @@ export default {
       if (!page) return json(404, { error: 'no such page' })
       if (path === '/add' && !allow(session.sub)) return json(429, { error: 'too many comments; wait a minute' })
       let failed = null
-      const doc = await store.update(page, (current) => {
+      const now = new Date().toISOString()
+      const doc = await store.update(page, (stored) => {
+        const current = fresh(stored)
         const result =
           path === '/add'
-            ? add(current, ask, session, { mode, moderator: viewer.moderator, id: crypto.randomUUID(), now: new Date().toISOString() })
+            ? add(current, ask, session, { mode, moderator: viewer.moderator, id: crypto.randomUUID(), now })
             : path === '/delete'
               ? remove(current, String(ask.id || ''), viewer)
-              : approve(current, String(ask.id || ''), viewer)
+              : path === '/edit'
+                ? edit(current, String(ask.id || ''), ask.text, viewer, now)
+                : approve(current, String(ask.id || ''), viewer)
         if (result.error) {
           failed = result
           return undefined

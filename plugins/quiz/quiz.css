@@ -133,4 +133,24 @@
   .mdbook-quiz-bar {
     display: none;
   }
+  /* A drawn box instead of the form control: the PDF export carries no form
+     controls, and a printed one may show an answer the reader had picked. */
+  .mdbook-quiz-option input {
+    display: none;
+  }
+  .mdbook-quiz-option label::before {
+    content: '☐';
+    flex: none;
+  }
+  .mdbook-quiz-option {
+    background: none !important;
+    outline: 0 !important;
+  }
+  .mdbook-quiz-option label::after {
+    content: none !important;
+  }
+  .mdbook-quiz-feedback,
+  .mdbook-quiz-explain {
+    display: none !important;
+  }
 }

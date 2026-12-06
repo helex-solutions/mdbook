@@ -47,6 +47,9 @@ export function canSee(comment, root, viewer, mode) {
 export const canDelete = (comment, viewer) =>
   !comment.deleted && (viewer.moderator || (Boolean(viewer.sub) && comment.sub === viewer.sub))
 
+// Only the author rewrites their words; a moderator deletes instead.
+export const canEdit = (comment, viewer) => !comment.deleted && Boolean(viewer.sub) && comment.sub === viewer.sub
+
 export const canApprove = (comment, viewer) =>
   viewer.moderator && comment.written === 'moderated' && comment.approved !== true && !comment.deleted
 
@@ -71,6 +74,8 @@ export function listFor(doc, viewer, mode) {
         ...(c.deleted ? { deleted: true } : {}),
         ...(c.written === 'moderated' && c.approved !== true && !c.deleted ? { pending: true } : {}),
         ...(c.written === 'private' ? { private: true } : {}),
+        ...(c.edited && !c.deleted ? { edited: true } : {}),
+        ...(canEdit(c, viewer) ? { canEdit: true } : {}),
         ...(canDelete(c, viewer) ? { canDelete: true } : {}),
         ...(canApprove(c, viewer) ? { canApprove: true } : {})
       })
@@ -103,7 +108,9 @@ export function add(doc, { text, parent = null }, session, { mode, moderator, id
     // A reply inside a private thread is private whatever the site says today.
     written: root?.written === 'private' ? 'private' : mode,
     // A moderator's own words need nobody's approval.
-    approved: mode !== 'moderated' || moderator
+    approved: mode !== 'moderated' || moderator,
+    // Remembered so the moderators' inbox can tell an answered thread from an open one.
+    ...(moderator ? { mod: true } : {})
   }
   comments.push(comment)
   return { doc: { comments }, comment }
@@ -128,6 +135,53 @@ export function remove(doc, id, viewer) {
     if (root?.deleted && !comments.some((c) => c.parent === root.id)) comments = comments.filter((c) => c.id !== root.id)
   }
   return { doc: comments.length ? { comments } : null }
+}
+
+// Rewrite one's own comment. In a moderated thread the new words need approval
+// again — otherwise approval could be had for one text and kept for another.
+export function edit(doc, id, text, viewer, now) {
+  const comments = [...(doc?.comments || [])]
+  const target = comments.find((c) => c.id === id)
+  if (!target || target.deleted) return { status: 404, error: 'no such comment' }
+  if (!canEdit(target, viewer)) return { status: 403, error: 'not yours to edit' }
+  const body = typeof text === 'string' ? text.trim() : ''
+  if (!body) return { status: 400, error: 'a comment needs text' }
+  if (body.length > TEXT_MAX) return { status: 400, error: `a comment may be ${TEXT_MAX} characters at most` }
+  if (body === target.text) return { doc: { comments } }
+  return {
+    doc: {
+      comments: comments.map((c) =>
+        c.id === id
+          ? { ...c, text: body, edited: now, approved: c.written === 'moderated' && !viewer.moderator ? false : c.approved }
+          : c
+      )
+    }
+  }
+}
+
+// Removal by age: a thread goes, whole, once its newest comment is older than
+// the cutoff. Returns the new document (null when nothing is left), or
+// undefined when nothing changed.
+export function prune(doc, cutoff) {
+  const all = doc?.comments || []
+  const keep = new Set()
+  for (const root of all.filter((c) => !c.parent)) {
+    const thread = [root, ...all.filter((c) => c.parent === root.id)]
+    if (thread.some((c) => String(c.edited || c.at) >= cutoff)) for (const c of thread) keep.add(c.id)
+  }
+  if (keep.size === all.length) return undefined
+  const comments = all.filter((c) => keep.has(c.id))
+  return comments.length ? { comments } : null
+}
+
+// What waits for a moderator on one page: comments not yet approved, and
+// threads a reader started that no moderator has answered.
+export function waiting(doc) {
+  const all = (doc?.comments || []).filter((c) => !c.deleted)
+  const pending = all.filter((c) => c.written === 'moderated' && c.approved !== true).length
+  const unanswered = all.filter((c) => !c.parent && !c.mod && !all.some((r) => r.parent === c.id && r.mod)).length
+  const latest = all.map((c) => String(c.edited || c.at)).sort().pop() || ''
+  return { pending, unanswered, latest }
 }
 
 export function approve(doc, id, viewer) {

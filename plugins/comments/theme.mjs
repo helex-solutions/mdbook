@@ -25,6 +25,9 @@ const Comments = defineComponent({
     const draft = ref('')
     const replyTo = ref(null)
     const replyDraft = ref('')
+    const editing = ref(null)
+    const editDraft = ref('')
+    const inbox = ref([])
     const busy = ref(false)
     const error = ref('')
     const api = (p) => withBase(`/_plugin/comments/${p}`)
@@ -34,6 +37,7 @@ const Comments = defineComponent({
       state.value = null
       draft.value = ''
       replyTo.value = null
+      editing.value = null
       error.value = ''
       try {
         const res = await fetch(`${api('list')}?${new URLSearchParams({ page: page() })}`, {
@@ -41,6 +45,17 @@ const Comments = defineComponent({
         })
         if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return
         state.value = await res.json()
+      } catch {}
+      loadInbox()
+    }
+
+    // For moderators: the pages where something waits for them.
+    async function loadInbox() {
+      inbox.value = []
+      if (!state.value?.me?.moderator) return
+      try {
+        const res = await fetch(api('inbox'), { headers: { Accept: 'application/json' } })
+        if (res.ok) inbox.value = (await res.json()).pages || []
       } catch {}
     }
 
@@ -57,6 +72,7 @@ const Comments = defineComponent({
         const data = await res.json().catch(() => ({}))
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
         state.value = { ...state.value, comments: data.comments }
+        loadInbox()
         return true
       } catch (e) {
         error.value = String(e.message || e)
@@ -75,7 +91,7 @@ const Comments = defineComponent({
       const l = props.options.labels || {}
       const max = props.options.max || 4000
 
-      const form = (model, onSend, onCancel) =>
+      const form = (model, onSend, onCancel, sendLabel = l.post) =>
         h('div', { class: 'mdbook-comments-form' }, [
           h('textarea', {
             rows: 3,
@@ -89,7 +105,7 @@ const Comments = defineComponent({
             h(
               'button',
               { type: 'button', class: 'mdbook-comments-post', disabled: busy.value || !model.value.trim(), onClick: onSend },
-              l.post
+              sendLabel
             ),
             onCancel ? h('button', { type: 'button', class: 'mdbook-comments-link', onClick: onCancel }, l.cancel) : null
           ])
@@ -104,9 +120,19 @@ const Comments = defineComponent({
                   h('strong', null, c.author),
                   h('time', { datetime: c.at }, when(c.at)),
                   c.pending ? h('span', { class: 'mdbook-comments-tag' }, l.pending) : null,
-                  c.private ? h('span', { class: 'mdbook-comments-tag' }, l.private) : null
+                  c.private ? h('span', { class: 'mdbook-comments-tag' }, l.private) : null,
+                  c.edited ? h('span', { class: 'mdbook-comments-edited' }, l.edited) : null
                 ]),
-                h('p', { class: 'mdbook-comments-text' }, c.text),
+                editing.value === c.id
+                  ? form(
+                      editDraft,
+                      async () => {
+                        if (await post('edit', { id: c.id, text: editDraft.value })) editing.value = null
+                      },
+                      () => (editing.value = null),
+                      l.save
+                    )
+                  : h('p', { class: 'mdbook-comments-text' }, c.text),
                 h('div', { class: 'mdbook-comments-actions' }, [
                   s.me && !c.parent
                     ? h(
@@ -120,6 +146,20 @@ const Comments = defineComponent({
                           }
                         },
                         l.reply
+                      )
+                    : null,
+                  c.canEdit
+                    ? h(
+                        'button',
+                        {
+                          type: 'button',
+                          class: 'mdbook-comments-link',
+                          onClick: () => {
+                            editing.value = c.id
+                            editDraft.value = c.text
+                          }
+                        },
+                        l.edit
                       )
                     : null,
                   c.canApprove
@@ -151,6 +191,27 @@ const Comments = defineComponent({
 
       // Replies sit right after their root: the server sends them in that order.
       const body = [h('h2', { class: 'mdbook-comments-title', id: 'comments' }, `${l.title}${s.comments.length ? ` (${s.comments.filter((c) => !c.deleted).length})` : ''}`)]
+      if (inbox.value.length) {
+        const here = page().replace(/\.html$/, '')
+        body.push(
+          h('details', { class: 'mdbook-comments-inbox' }, [
+            h('summary', null, `${l.inbox} (${inbox.value.length})`),
+            h(
+              'ul',
+              null,
+              inbox.value.map((p) =>
+                h('li', { key: p.page }, [
+                  p.page === here ? h('strong', null, p.page) : h('a', { href: withBase(p.page) + '#comments' }, p.page),
+                  ' — ',
+                  [p.pending ? `${p.pending} ${l.inboxPending}` : '', p.unanswered ? `${p.unanswered} ${l.inboxUnanswered}` : '']
+                    .filter(Boolean)
+                    .join(', ')
+                ])
+              )
+            )
+          ])
+        )
+      }
       body.push(
         s.comments.length
           ? h('ul', { class: 'mdbook-comments-list' }, s.comments.map(item))

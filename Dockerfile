@@ -25,12 +25,19 @@ COPY plugins ./plugins
 RUN printf '#!/bin/sh\nexec node /opt/mdbook/bin/mdbook.mjs "$@"\n' > /usr/local/bin/mdbook \
     && chmod +x /usr/local/bin/mdbook \
     && addgroup -g 10001 mdbook \
-    && adduser -u 10001 -G mdbook -s /bin/sh -D mdbook
+    && adduser -u 10001 -G mdbook -s /bin/sh -D mdbook \
+    && mkdir /data && chown mdbook:mdbook /data
 
 # The project volume. A read-only mount works when the site is pre-built and
 # MDBOOK_BUILD is unset — the container writes nothing outside /tmp then.
 # With MDBOOK_BUILD=1 the volume must be writable by uid 10001 (the build
 # writes .mdbook/dist and .mdbook/.cache), e.g. `chown -R 10001:10001 <dir>`.
+#
+# /data is for what readers write (comments, feedback) when a plugin that keeps
+# such things is on. It is used only when MDBOOK_DATA names it:
+#   -e MDBOOK_DATA=/data -v mdbook-data:/data
+# A named volume mounted there starts out owned by uid 10001, because the
+# folder already is. Without MDBOOK_DATA the data goes to /site/.mdbook/data.
 VOLUME ["/site"]
 ENV MDBOOK_PROJECT=/site \
     MDBOOK_PORT=8080 \

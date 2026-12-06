@@ -113,3 +113,27 @@
     display: none;
   }
 }
+
+.mdbook-comments-edited {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--vp-c-text-2);
+}
+.mdbook-comments-inbox {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg-soft);
+}
+.mdbook-comments-inbox summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.mdbook-comments-inbox ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.mdbook-comments-inbox a {
+  color: var(--vp-c-brand-1);
+}

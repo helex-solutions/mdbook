@@ -9,8 +9,8 @@ import http from 'node:http'
 import { resolvePlugins, loadPlugins, serveHandlers } from '../src/plugins.mjs'
 import { createStore } from '../src/plugin-store.mjs'
 import { createHandler } from '../src/serve.mjs'
-import { canSee, listFor, add, remove, approve, modeOf } from '../plugins/comments/rules.mjs'
-import commentsPlugin from '../plugins/comments/index.mjs'
+import { canSee, listFor, add, remove, approve, modeOf, edit, prune, waiting } from '../plugins/comments/rules.mjs'
+import commentsPlugin, { retentionOf } from '../plugins/comments/index.mjs'
 import feedbackPlugin, { summarize, limiter } from '../plugins/feedback/index.mjs'
 
 const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `mdbook-${name}-`))
@@ -141,6 +141,60 @@ test('comments: text is required and capped; an unknown mode fails', () => {
   assert.equal(canSee({ sub: 'ann', written: 'open' }, null, {}, 'open'), true)
 })
 
+test('comments: edit — the author only; in a moderated thread the new words wait for approval again', () => {
+  let { doc, comment } = write(null, 'frist version', ann, 'moderated')
+  doc = approve(doc, comment.id, viewers.moderator).doc
+  assert.equal(edit(doc, comment.id, 'x', viewers.other, 'n').status, 403)
+  assert.equal(edit(doc, comment.id, 'x', viewers.moderator, 'n').status, 403, 'a moderator deletes, never rewrites')
+  assert.equal(edit(doc, comment.id, '  ', viewers.author, 'n').status, 400)
+  assert.equal(edit(doc, 'nope', 'x', viewers.author, 'n').status, 404)
+  const same = edit(doc, comment.id, 'frist version', viewers.author, 'n').doc
+  assert.equal(same.comments[0].edited, undefined, 'saving the same text is not an edit')
+  doc = edit(doc, comment.id, 'first version', viewers.author, '2026-12-07T00:00:00Z').doc
+  const mine = listFor(doc, viewers.author, 'moderated')[0]
+  assert.deepEqual([mine.text, mine.edited, mine.pending, mine.canEdit], ['first version', true, true, true])
+  assert.deepEqual(listFor(doc, viewers.other, 'moderated'), [], 'hidden again until approved')
+  // In an open thread an edit changes the text and nothing else.
+  const open = write(null, 'a', ann, 'open')
+  const edited = edit(open.doc, open.comment.id, 'b', viewers.author, 'n').doc
+  assert.equal(listFor(edited, viewers.other, 'open')[0].text, 'b')
+  assert.equal(listFor(edited, viewers.other, 'open')[0].canEdit, undefined)
+})
+
+test('comments: removal by age takes a whole thread once its newest comment is old', () => {
+  const at = (id, when, parent = null) => ({ id, parent, sub: 'ann', name: 'Ann', text: id, at: when, written: 'open', approved: true })
+  const doc = {
+    comments: [
+      at('old', '2025-01-01T00:00:00Z'),
+      at('old-reply', '2025-01-02T00:00:00Z', 'old'),
+      at('revived', '2025-01-01T00:00:00Z'),
+      at('fresh-reply', '2026-12-01T00:00:00Z', 'revived'),
+      at('new', '2026-12-05T00:00:00Z')
+    ]
+  }
+  assert.deepEqual(prune(doc, '2026-01-01T00:00:00Z').comments.map((c) => c.id), ['revived', 'fresh-reply', 'new'])
+  assert.equal(prune(doc, '2024-01-01T00:00:00Z'), undefined, 'nothing to remove: no write')
+  assert.equal(prune(doc, '2027-01-01T00:00:00Z'), null, 'everything removed: no document')
+  assert.equal(retentionOf({}), 0)
+  assert.equal(retentionOf({ retentionDays: 2 }), 2 * 86400000)
+  assert.throws(() => retentionOf({ retentionDays: 'soon' }), /retentionDays must be a positive number/)
+  assert.throws(() => commentsPlugin.clientOptions({ retentionDays: -1 }), /retentionDays/)
+})
+
+test('comments: the moderators\' inbox counts what is not approved and what no moderator answered', () => {
+  const q1 = write(null, 'q1', ann, 'moderated')
+  const q2 = write(q1.doc, 'q2', ben, 'moderated')
+  assert.deepEqual([waiting(q2.doc).pending, waiting(q2.doc).unanswered], [2, 2])
+  let doc = approve(q2.doc, q1.comment.id, viewers.moderator).doc
+  doc = write(doc, 'answer', tea, 'moderated', q1.comment.id).doc
+  assert.deepEqual([waiting(doc).pending, waiting(doc).unanswered], [1, 1])
+  // A student's reply does not count as an answer; a moderator's own thread needs none.
+  doc = write(doc, 'anyone?', ben, 'open', q2.comment.id).doc
+  doc = write(doc, 'announcement', tea, 'open').doc
+  assert.equal(waiting(doc).unanswered, 1)
+  assert.deepEqual(waiting(null), { pending: 0, unanswered: 0, latest: '' })
+})
+
 // --------------------------------------------------------------- over HTTP ---
 
 let server, url, dataDir, openServer, openUrl
@@ -224,6 +278,18 @@ test('http: a gated page gives a reader without the role nothing — not even th
   assert.equal((await get(url, 'comments/list?page=/lessons/index.html', as('ann'))).status, 200)
   // Anonymous on a site that needs sign-in: the plugin route itself is refused.
   assert.equal((await get(url, 'comments/list?page=/guide')).status, 401)
+})
+
+test('http: edit and the inbox', async () => {
+  const added = await (await post(url, 'comments/add', { page: '/lessons/', text: 'teh question' }, as('ben'))).json()
+  const id = added.comments[0].id
+  assert.equal((await post(url, 'comments/edit', { page: '/lessons/', id, text: 'x' }, as('ann'))).status, 403)
+  const edited = await (await post(url, 'comments/edit', { page: '/lessons/', id, text: 'the question' }, as('ben'))).json()
+  assert.deepEqual([edited.comments[0].text, edited.comments[0].edited], ['the question', true])
+  assert.equal((await get(url, 'comments/inbox', as('ben'))).status, 403)
+  const inbox = await (await get(url, 'comments/inbox', as('tea', 'teacher'))).json()
+  const row = inbox.pages.find((p) => p.page === '/lessons')
+  assert.deepEqual([row.pending, row.unanswered], [1, 1])
 })
 
 test('http: a comment from another site is refused', async () => {
