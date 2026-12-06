@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 import pc from 'picocolors'
 import { loadConfig, applySpaceConfig } from './config.mjs'
 import { ingestGitbook } from './ingest/gitbook.mjs'
@@ -157,6 +158,19 @@ function breadcrumbsFor(dest, folderLabels, destSet, base = '/') {
   return crumbs
 }
 
+// The node_modules folder that holds mdbook's dependencies. In a checkout that
+// is mdbook's own; installed as a package (`npx github:…`, `npm i`) npm hoists
+// the dependencies BESIDE mdbook, so its own node_modules does not exist and
+// the staged site could not resolve `vue`. Ask the resolver where vue really is.
+export function dependencyRoot() {
+  try {
+    const vue = createRequire(import.meta.url).resolve('vue/package.json')
+    return path.resolve(path.dirname(vue), '..')
+  } catch {
+    return path.resolve(MDBOOK_SRC, '..', 'node_modules')
+  }
+}
+
 // Exported for tests: staging is where a page's access is resolved and where the
 // search-index decision is made, so the rule is exercised without a full build.
 export function stageContent(cfg, model, openapiSpecs = {}) {
@@ -166,7 +180,7 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
 
   // Make mdbook's dependencies (vue, vitepress, markdown-it plugins) resolvable
   // from the staging root, which otherwise has no node_modules on its path.
-  const mdbookModules = path.resolve(MDBOOK_SRC, '..', 'node_modules')
+  const mdbookModules = dependencyRoot()
   const link = path.join(staging, 'node_modules')
   try {
     fs.symlinkSync(mdbookModules, link, 'junction')
