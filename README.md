@@ -1089,9 +1089,11 @@ served. A name mdbook does not ship fails the build and lists the ones it does.
 | [`http-run`](#http-run--a-request-the-reader-can-run) | A Run button on ```` ```http run ```` code blocks |
 | [`quiz`](#quiz--a-self-check-on-the-page) | ```` ```quiz ```` blocks become questions the reader answers and checks |
 | [`math`](#math--formulas) | `$…$` and `$$…$$` formulas, typeset at build time |
-| [`wikilinks`](#wikilinks--page-links) | `[[Page]]` links, counted by "Linked from" and the link graph |
+| [`wikilinks`](#wikilinks--page-links) | `[[Page]]` links, aliases and `![[Page]]` embeds, counted by "Linked from" and the link graph |
 | [`feedback`](#feedback--was-this-page-useful) | A yes/no question with an optional note under each page; needs `mdbook serve` |
 | [`comments`](#comments--a-discussion-kept-on-your-own-server) | A discussion under each page for signed-in readers; needs `mdbook serve` and `auth:` |
+| [`questionnaire`](#questionnaire--a-fhir-questionnaire-as-a-form) | A FHIR `Questionnaire` drawn as a form with a live score; under `mdbook serve` the response is stored and can be sent to a FHIR server |
+| [`grading`](#grading--quizzes-checked-on-the-server) | Quizzes whose answers are checked on the server and recorded per reader, and a results table; needs `mdbook serve` and `auth:` |
 
 ### `http-run` — a request the reader can run
 
@@ -1257,7 +1259,30 @@ several pages of one name, the one in the same language and the nearest folder w
   reader may not open is not printed on one they may.
 - A name that matches no page stays as written and is reported in the build log.
 - Inside a table cell write the pipe as `\|`: `[[Page\|label]]`.
-- `![[embeds]]` and aliases declared in frontmatter are not supported.
+
+**Aliases.** A page answers to more names when its frontmatter lists them:
+
+```markdown
+---
+aliases: [HTTP verbs, verbs]
+---
+```
+
+`[[verbs]]` then finds it. A page's own name always wins over another page's alias of
+the same spelling, and the build reports the clash.
+
+**Embeds.** `![[Page]]` on a line of its own shows that page's text in place, set apart
+under a link to the page; `![[Page#Heading]]` shows one section.
+
+- The text is copied while the site is built, and **only when everyone who may read this
+  page may also read that one**. Otherwise the line becomes a plain link, and the build
+  log says so. A teachers-only page is therefore never copied onto a page students open.
+- Headings of the embedded text become bold lines, so the page keeps its own outline.
+- Relative links and images in it are re-pointed from the embedding page.
+- An embed inside an embedded page is followed, three levels deep; a page is never
+  embedded into itself.
+- `![[…]]` inside a sentence, a list item or a table cell is left as written. Embedding
+  an image file this way is not supported: write `![](picture.png)`.
 
 ### `feedback` — "Was this page useful?"
 
@@ -1328,9 +1353,154 @@ write under the page. It needs `mdbook serve` with `auth:`; on a static host, un
 
 Not built: notifications by e-mail. The inbox is the only signal that something waits.
 
+### `questionnaire` — a FHIR Questionnaire as a form
+
+````markdown
+```questionnaire src="phq-9.json"
+```
+````
+
+`src` names a FHIR `Questionnaire` (JSON, R4 or R5) kept beside the page; without `src`
+the block's own content is the Questionnaire. The form is written into the page when the
+site is built — it reads without script, prints as a blank form, and is found by search.
+In the browser:
+
+- the **score** follows the answers, and is shown as valid only once every question it
+  counts is answered ("3 of 9 items answered" until then);
+- questions appear and disappear by their `enableWhen` rules;
+- the texts switch between the **languages** the Questionnaire carries in `translation`
+  extensions, starting in the page's own language;
+- **Submit** names the required questions still open, or produces a FHIR
+  `QuestionnaireResponse` to copy or download.
+
+What FHIR has no place for — how a score is read — goes into the block, or into a file
+beside the Questionnaire (`phq-9.scores.yml`):
+
+````markdown
+```questionnaire src="phq-9.json"
+scores:
+  phq-9-total:
+    bands:
+      - { low: 0, high: 4, code: minimal, interpretation: Few or no symptoms. }
+      - { low: 5, high: 9, code: mild }
+```
+````
+
+A band's `code` is shown as its label and `interpretation` under the score; either may be
+a text or `{ en: …, et: … }`. `min` and `max` are worked out from the answer weights
+unless given.
+
+What it reads: `display`, `group`, `choice` / `coding` / `open-choice` with
+`answerOption`, `boolean`, `string`, `text`, `integer`, `decimal`, `date`, `dateTime`,
+`time`, `url`; `required`, `repeats` on a choice, `maxLength`, `minValue` / `maxValue`;
+`enableWhen` with `enableBehavior`; answer weights as `itemWeight` (R5) or `ordinalValue`
+(R4). A score is a read-only `integer` or `decimal` item whose `calculatedExpression` is
+the sum of the weights of listed items, optionally times a constant:
+
+```
+%resource.item.where(linkId in ('q1' | 'q2')).answer.value.weight().sum()
+```
+
+**Not supported**, and reported in the build log: `answerValueSet`, repeating groups,
+`quantity`, `reference`, `attachment`, and score expressions of any other shape (shown as
+"Not computable here"). There is no FHIRPath engine in mdbook.
+
+**On a static host** nothing leaves the reader's browser. **Under `mdbook serve` with
+[sign-in](#authentication)** the answers are also stored on the server, and the form
+says so above the Submit button before anything is sent:
+
+```yaml
+plugins:
+  questionnaire:
+    viewers: [teacher]        # roles that read every response
+    retentionDays: 400        # remove a response this long after it was given
+    fhir:                     # optional: also send each response to a FHIR server
+      url: https://fhir.example.org/fhir
+      tokenEnv: FHIR_TOKEN    # environment variable holding a bearer token
+      identify: false         # true puts the reader's name into what is sent
+      label: the course's FHIR server
+```
+
+- One response per reader per questionnaire. Submitting again replaces it; the form
+  comes back filled in; the reader can delete their own.
+- The server checks the answers again and works the score out itself. A score or a
+  response sent by the browser is ignored.
+- A questionnaire follows its page: a reader who may not open the page cannot read it,
+  answer it, or learn that it exists.
+- Roles under `viewers` see, under the form, who answered, when and with what score, and
+  can download each response.
+- With `fhir:`, the response is stored first and then posted to
+  `<url>/QuestionnaireResponse`. The address comes from the config only. The copy carries
+  **no name** unless `identify: true`. If the other server refuses or does not answer
+  within eight seconds, the reader is told it was stored but not sent; the failure is in
+  the server log, and there is no retry.
+- `store: false` keeps the static behaviour even under `mdbook serve`.
+- These may be answers about health. Decide who is in `viewers`, set `retentionDays`,
+  and tell readers what the form is for; see [Where plugins keep data](#where-plugins-keep-data).
+- `labels:` sets every text shown; see `LABELS` in `plugins/questionnaire/index.mjs`.
+
+The layout follows the Helex questionnaire viewer; the code is mdbook's own.
+
+### `grading` — quizzes checked on the server
+
+````markdown
+```quiz graded title="Week 1 check"
+? Which method replaces a resource and may be repeated without harm?
+- `POST`
++ `PUT`
+- `PATCH`
+```
+````
+
+The [`quiz`](#quiz--a-self-check-on-the-page) format with the word `graded`. The
+difference is where the answers are:
+
+- When the site is built, the `+` / `-` marks and the feedback lines are **taken out of
+  the page** and kept for the server. The page carries the questions only.
+- **Check** sends the reader's picks. The server compares them with the key, records the
+  attempt under the reader's sign-in name, and answers with the score — and, unless
+  `show: score`, which questions were right. Which answer was right is never told.
+
+```yaml
+plugins:
+  grading:
+    teachers: [teacher]   # roles that see everyone's results
+    attempts: 1           # checks per reader per quiz; 0 = no limit
+    keep: best            # which attempt counts: best | last | first
+    show: questions       # questions | score
+```
+
+A results block goes on any page:
+
+````markdown
+```grades
+```
+````
+
+A teacher sees every reader's counted score for every graded item, with a CSV download;
+anyone else sees their own. A teacher is still held to each page's access: results of a
+quiz on a page they may not open are not listed.
+
+A [`questionnaire`](#questionnaire--a-fhir-questionnaire-as-a-form) block marked `graded`
+is recorded here as well, with its first score; its newest response is the one that counts.
+
+- It needs `mdbook serve` with `auth:`. On a static host and under `mdbook dev` a graded
+  quiz shows its questions and says it cannot be checked there.
+- **Build a site with graded quizzes only for `mdbook serve`.** The key is kept in the
+  built site's `_private/` folder, which `mdbook serve` refuses to serve; a plain static
+  host would hand it out like any other file.
+- Without the `grading` plugin, a block marked `graded` is an ordinary self-check quiz,
+  with its key in the page.
+- With `attempts: 0` and `show: questions`, a patient reader can find the key by trying.
+  Limit the attempts where the score matters.
+- A reader's name is their sign-in name. The CSV quotes anything that a spreadsheet
+  would otherwise run as a formula.
+- Not built: per-answer feedback after a graded check, weights per question, deadlines,
+  and a way for a teacher to reset one reader's attempts other than editing the data folder.
+
 ### Where plugins keep data
 
-`feedback` and `comments` write to a data folder on the server: `.mdbook/data` in the
+`feedback`, `comments`, `questionnaire` and `grading` write to a data folder on the server: `.mdbook/data` in the
 project, or the path in `data:` in `.mdbook/config.yml`, or the `MDBOOK_DATA` environment
 variable. It is outside the built site, so nothing in it is served as a file, and a
 rebuild does not touch it.
@@ -1348,11 +1518,11 @@ A plugin is a folder `plugins/<name>/` with an `index.mjs`, plus a line in
 
 | Hook | Runs | Purpose |
 |---|---|---|
-| `content(text, ctx)` | at build | rewrite a page's Markdown before anything else reads it; `ctx` adds `page`, `pages` (every page as `{ dest, link, names, lang, mount }`), `shared` and `warn` |
+| `content(text, ctx)` | at build | rewrite a page's Markdown before anything else reads it; `ctx` adds `page`, `pages` (every page as `{ dest, link, names, aliases, access, lang, mount }`), `shared`, `warn`, `readFile(path)` (a file beside the page, never outside the project), `bodyOf(dest)`, `mayInclude(dest)` (may that page's text be shown on this one without reaching new readers) and `keep(key, value)` |
 | `markdown(md, ctx)` | at build | add markdown-it rules |
 | `theme: './theme.mjs'` | in the browser | a module exporting `{ slots, onPage }`: components for the page layout (`nav-bar-content-after`, `doc-before`, `doc-after`, `layout-bottom`) and a function run after each page is shown |
 | `clientOptions(options)` | at build | the part of the site's options the browser may see; without it, none |
-| `serve(ctx)` | under `mdbook serve` | returns the handler for `/_plugin/<name>/…`; `ctx` adds `store` (a small JSON store of the plugin's own) and `auth` (whether the site has sign-in) |
+| `serve(ctx)` | under `mdbook serve` | returns the handler for `/_plugin/<name>/…`; `ctx` adds `store` (a small JSON store of the plugin's own), `auth` (whether the site has sign-in), `kept` (what `keep` stored at build time) and `events` (`on` / `emit`, for one plugin to tell another that something happened) |
 
 `ctx` is `{ name, options, base }`. A plugin imports nothing from `src/`.
 
@@ -1360,6 +1530,11 @@ Rules the server applies to every plugin route, which a plugin cannot loosen: th
 must satisfy the site's default access (a handler is also given `canRead(page)`, and must use
 it for anything it keeps per page); a request other than GET/HEAD must come from the
 site's own pages; a request body is read up to 1 MB.
+
+What a plugin keeps with `keep` is written to `_private/<name>.json` in the built site.
+`mdbook serve` answers 404 for anything under `_private/`, whoever asks; a static host
+does not know the rule, so keep there only what is useless without the server. The hooks
+run in the order of `plugins/plugins.yml`.
 
 Not available yet: hooks that add or remove pages, and plugins that live outside the mdbook
 repository.
