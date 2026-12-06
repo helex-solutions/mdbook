@@ -1326,7 +1326,12 @@ A name that matches no file is reported too.
 
 **Images beside pages.** With or without this plugin, an image kept next to the pages — not in
 `.gitbook/assets` — is copied into the site when a page shows it (`![](img/wave.png)`), under
-the same access check. In v1.14 and earlier such an image was dropped and its alt text shown instead.
+the same access check. In v1.14 and earlier such an image was dropped and its alt text shown
+instead, so upgrading publishes images that sites already pointed at.
+
+On a site with sign-in, an image open to the whole site is bundled with the site's other files.
+An image under a rule of its own (`staff/key.png` under `staff/**: [teacher]`) is published at
+its own path, `/staff/key.png`, and `mdbook serve` holds it to that rule, as it does the page.
 
 ### `feedback` — "Was this page useful?"
 

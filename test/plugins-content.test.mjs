@@ -309,9 +309,12 @@ test('staging: ![[image]] embeds — by name or path, sized, copied into the sit
   // Inside an embedded page the image is found from that page, then re-pointed for this one.
   assert.match(home, /A picture: !\[\]\(\.\/notes\/img\/wave\.png\)\{width=120 height=80\}/)
   assert.match(staged('notes/notes.md'), /A picture: !\[\]\(\.\/img\/wave\.png\)\{width=120 height=80\}/)
-  assert.match(staged('staff/plan.md'), /!\[\]\(\.\/key\.png\)/, 'among teachers the image is shown')
-  assert.ok(fs.existsSync(path.join(staging, 'notes/img/wave.png')), 'copied into the site')
-  assert.ok(fs.existsSync(path.join(staging, 'staff/key.png')))
+  // Among teachers the image is shown — from its own path, not bundled where every reader may fetch it.
+  assert.match(staged('staff/plan.md'), /!\[\]\(\/staff\/key\.png\)/)
+  assert.ok(fs.existsSync(path.join(staging, 'public/staff/key.png')))
+  assert.ok(!fs.existsSync(path.join(staging, 'staff/key.png')))
+  assert.deepEqual(cfg.aclManifest.assets.find((a) => a.prefix === '/staff/key.png')?.access, ['teacher'])
+  assert.ok(fs.existsSync(path.join(staging, 'notes/img/wave.png')), 'an image open to the whole site is bundled as before')
   assert.ok(!fs.existsSync(path.join(staging, 'other/deep/er/wave.png')), 'only what a page shows is copied')
   const out = logs.join('\n')
   assert.match(out, /!\[\[key\.png\]\] is under a stricter access rule than this page/)

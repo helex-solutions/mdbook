@@ -226,6 +226,7 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
   // manifest, the search index and the page agree. See docs/auth-design.md.
   const aclEntries = []
   const aclAssets = []
+  const sameAudience = (a, b) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b)
   const aclOpts = cfg.auth
     ? { rules: cfg.auth.rules, siteDefault: cfg.auth.access }
     : null
@@ -472,12 +473,22 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
       }
       // Images beside the page that it shows, copied as the page says where they are.
       if (f.src) {
-        copyPageImages(text, {
+        text = copyPageImages(text, {
           srcDir: path.dirname(f.src),
           stagedDir: path.dirname(dest),
           root: cfg.projectRoot,
           staging,
+          base: cfg.site.base,
           allow: (rel) => !aclOpts || coversAudience(accessOfPath(rel), access),
+          // Bundled files are open to the whole site: a gated image stays at its path.
+          gate: (rel) => {
+            if (!aclOpts) return null
+            const own = accessOfPath(rel)
+            return isProtected(own) && !sameAudience(own, aclOpts.siteDefault) ? own : null
+          },
+          onGated: (route, own) => {
+            if (!aclAssets.some((a) => a.prefix === route)) aclAssets.push({ prefix: route, access: own })
+          },
           warn: (msg) => imageWarnings.push(`${f.dest}: ${msg}`)
         })
       }

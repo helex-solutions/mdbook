@@ -3,9 +3,11 @@
 // (`.gitbook/assets`) is copied whole; an image anywhere else is copied into the
 // site only when a page shows it, from where the page says it is.
 //
-// An image shown on a page reaches every reader of that page — once built it is
-// a file of the site like any other. So an image under a stricter access rule
-// than the page is not copied for it, and the build says so.
+// An image shown on a page reaches every reader of that page. So an image under
+// a stricter access rule than the page is not copied for it, and the build says
+// so. An image under an access rule of its own is not bundled with the site's
+// other files (under /assets/, which every reader of the site may fetch): it is
+// published at its own path and held to its rule there, like the page.
 import fs from 'node:fs'
 import path from 'node:path'
 import { walkFiles } from './util.mjs'
@@ -35,9 +37,13 @@ export function imageRefs(text) {
   return [...out].filter((u) => !SKIP.test(u) && !u.startsWith('data:'))
 }
 
-// Copy what one page shows into staging. `allow(rel)` says whether the image at
-// project path `rel` may be shown to this page's readers.
-export function copyPageImages(text, { srcDir, stagedDir, root, staging, allow = () => true, warn = () => {} }) {
+// Copy what one page shows into staging; returns the page's text. `allow(rel)`
+// says whether the image at project path `rel` may be shown to this page's
+// readers; `gate(rel)` gives its access when it has a rule of its own (else
+// null) — such an image goes to `public/<rel>`, the page points at `<base><rel>`,
+// and `onGated(route, access)` records it for the server.
+export function copyPageImages(text, { srcDir, stagedDir, root, staging, base = '/', allow = () => true, gate = () => null, onGated = () => {}, warn = () => {} }) {
+  const moved = new Map()
   for (const ref of imageRefs(text)) {
     let rel
     try {
@@ -47,16 +53,34 @@ export function copyPageImages(text, { srcDir, stagedDir, root, staging, allow =
     }
     if (!IMAGE_EXT.test(rel)) continue
     const from = path.resolve(srcDir, rel)
-    const to = path.resolve(stagedDir, rel)
-    if (!inside(root, from) || !inside(staging, to) || fs.existsSync(to) || !isFile(from)) continue
+    if (!inside(root, from) || !isFile(from)) continue
     const projectRel = path.relative(root, from).split(path.sep).join('/')
     if (!allow(projectRel)) {
       warn(`the image ${projectRel} is under a stricter access rule than this page; it is not shown`)
       continue
     }
+    const access = gate(projectRel)
+    if (access) {
+      const to = path.join(staging, 'public', projectRel)
+      if (!fs.existsSync(to)) {
+        fs.mkdirSync(path.dirname(to), { recursive: true })
+        fs.copyFileSync(from, to)
+      }
+      const route = '/' + projectRel.split('/').map(encodeURIComponent).join('/')
+      onGated(route, access)
+      moved.set(ref, base.replace(/\/$/, '') + route)
+      continue
+    }
+    const to = path.resolve(stagedDir, rel)
+    if (!inside(staging, to) || fs.existsSync(to)) continue
     fs.mkdirSync(path.dirname(to), { recursive: true })
     fs.copyFileSync(from, to)
   }
+  if (!moved.size) return text
+  const swap = (u) => moved.get(u) ?? u
+  return text
+    .replace(MD_IMAGE, (whole, url) => whole.replace(url, () => (url.startsWith('<') ? `<${swap(url.slice(1, -1))}>` : swap(url))))
+    .replace(HTML_IMAGE, (whole, q, url) => whole.replace(`${q}${url}${q}`, () => `${q}${swap(url)}${q}`))
 }
 
 // Find a file by the name an Obsidian embed gives it: a path (from the page,
