@@ -478,7 +478,6 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
           stagedDir: path.dirname(dest),
           root: cfg.projectRoot,
           staging,
-          base: cfg.site.base,
           allow: (rel) => !aclOpts || coversAudience(accessOfPath(rel), access),
           // Bundled files are open to the whole site: a gated image stays at its path.
           gate: (rel) => {

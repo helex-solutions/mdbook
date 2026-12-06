@@ -40,9 +40,10 @@ export function imageRefs(text) {
 // Copy what one page shows into staging; returns the page's text. `allow(rel)`
 // says whether the image at project path `rel` may be shown to this page's
 // readers; `gate(rel)` gives its access when it has a rule of its own (else
-// null) — such an image goes to `public/<rel>`, the page points at `<base><rel>`,
+// null) — such an image goes to `public/<rel>`, the page points at `/<rel>`
+// (VitePress puts the base in front),
 // and `onGated(route, access)` records it for the server.
-export function copyPageImages(text, { srcDir, stagedDir, root, staging, base = '/', allow = () => true, gate = () => null, onGated = () => {}, warn = () => {} }) {
+export function copyPageImages(text, { srcDir, stagedDir, root, staging, allow = () => true, gate = () => null, onGated = () => {}, warn = () => {} }) {
   const moved = new Map()
   for (const ref of imageRefs(text)) {
     let rel
@@ -68,7 +69,8 @@ export function copyPageImages(text, { srcDir, stagedDir, root, staging, base = 
       }
       const route = '/' + projectRel.split('/').map(encodeURIComponent).join('/')
       onGated(route, access)
-      moved.set(ref, base.replace(/\/$/, '') + route)
+      // Site-absolute without the base: VitePress adds the base to it.
+      moved.set(ref, route)
       continue
     }
     const to = path.resolve(stagedDir, rel)
