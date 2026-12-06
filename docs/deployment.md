@@ -162,6 +162,9 @@ The mdbook command and the image do not depend on GitHub; only the Action does. 
 other CI, run the image as the job's container and call `mdbook` in the script. The image
 has Node and git, so a forge's own checkout step works inside it.
 
+Any project in [mdbook-examples](https://github.com/helex-solutions/mdbook-examples) can be
+published this way: copy one into its own repository and add the recipe for your forge.
+
 When the site sets no base path or URL, `mdbook build` guesses them from the CI that runs
 it ([`src/forge.mjs`](../src/forge.mjs)):
 

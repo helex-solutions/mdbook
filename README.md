@@ -34,10 +34,10 @@ change the text.
 - 🔎 **Search** — built-in local full-text search (no external service)
 - 🎨 **Skins** — swappable themes (`default`, `ocean`, `paper`, plus brand skins `helex`, `taltech`)
 - 🧭 **Menu** — nav & sidebar auto-generated from your content; extendable or overridable in config. On a plain folder tree each top-level section gets its own sidebar, folders sort before files, and a page can set `sidebarTitle` to keep its menu label short
-- 🧵 **Orientation at scale** — breadcrumbs above every page, and a **Related** block cross-linking the same document id across parallel trees (a spec ↔ its validation ↔ the story it traces from)
+- 🧵 **Orientation at scale** — breadcrumbs above every page, a **Related** block cross-linking the same document id across parallel trees (a spec ↔ its validation ↔ the story it traces from), and **prerequisites**: a page names what to read before it, shown above its text with the whole path, and the pages it leads to list it in turn
 - 🕸️ **Linked from + graph** — opt-in: under each page, the pages that link to it and a small graph of its neighbourhood, built from the links already in the text (see [Links between pages](#links-between-pages))
 - 📚 **Bibliography** — opt-in: `[@key]` citations resolved against a BibTeX file, numbered per page with a reference list (see [Bibliography](#bibliography))
-- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. six so far: `http-run` (a request the reader can run), `quiz` (a self-check), `math` (formulas), `wikilinks` (`[[Page]]` links), `feedback` ("was this page useful?") and `comments` (a discussion kept on your own server); see [Plugins](#plugins)
+- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. Eight so far: `http-run` (a request the reader can run), `quiz` (a self-check), `math` (formulas), `wikilinks` (`[[Page]]` links and `![[image]]` embeds), `feedback` ("was this page useful?"), `comments` (a discussion kept on your own server), `questionnaire` (a FHIR Questionnaire as a form, scored in the browser) and `grading` (quizzes checked and recorded on the server). A site can also keep plugins of its own in `.mdbook/plugins/`, and a plugin can add pages, such as a glossary or an index; see [Plugins](#plugins) and [A site's own plugins](#a-sites-own-plugins)
 - 🌍 **Multilingual** — first-class locales (default language at `/`, others under `/<lang>/`)
 - 🧩 **Owliki smart-text** — callouts, tabsets, links-list/grid-list, `+++` collapsibles, `page:`/`cs:`/`vs:`/`concept:` links, `files/` images, page icons, GitBook card tables
 - 📊 **Diagrams** — draw.io (including the wiki's versioned `{{drawio:name}}` macro, which always resolves to the newest saved version), Mermaid, and PlantUML (opt-in server, see `diagrams:`)
@@ -48,10 +48,11 @@ change the text.
 - 🔗 **Terminology** — `{{csc:}}`/`{{vsc:}}` concept tables fetched from a FHIR server at build time; `{{def:}}` renders an include card naming the definition
 - 🏷️ **SEO** — per-page titles/descriptions, `sitemap.xml`, canonical + Open Graph/Twitter tags, JSON-LD and `robots.txt`. Descriptions, languages and site URL are read from the Owliki export when authored (site URL also auto-detected in CI), with first-paragraph/CI inference as the fallback; page **tags** are emitted as `<meta name="keywords">`
 - 💬 **Comments** — optional [Giscus](https://giscus.app) (GitHub Discussions) box per page (see [Comments](#comments-github-discussions))
-- 🖥️ **Presentation mode** — a fullscreen, chrome-free view with prev/next controls for showing pages to an audience (see [Presentation mode](#presentation-mode))
+- 🖥️ **Presentation mode** — a fullscreen, chrome-free view with prev/next controls for showing pages to an audience; a page with `slides: true` is shown one slide at a time, so a whole talk can be one page (see [Presentation mode](#presentation-mode))
 - 🔍 **Zoom** — a −/+ control in the nav bar scales the article (80–200%, remembered per browser); pair it with `theme.wide` for dense reference tables
 - 🔐 **Authentication** — gate the site (or sections of it, or single pages) behind OpenID Connect (Keycloak), enforced server-side by `mdbook serve` (see [Authentication](#authentication))
 - 🗂️ **Multi-space portals** — compose several Owliki wiki-ssg exports into one site, each space mounted under its own section with its own sidebar and access rules (see [Multi-space portals](#multi-space-portals))
+- 🚀 **Publishing anywhere** — a GitHub Action for GitHub Pages, and an image that builds on GitLab CI, Codeberg (Forgejo Actions or Woodpecker) or a Forgejo server, guessing the base path and site URL from the CI it runs in (see [`docs/deployment.md`](docs/deployment.md#other-forges-gitlab-codeberg-forgejo-woodpecker))
 
 See [`docs/owliki-compatibility.md`](docs/owliki-compatibility.md) for the full
 Owliki → mdbook feature matrix.
@@ -90,6 +91,9 @@ publishing from CI, are in [`docs/deployment.md`](docs/deployment.md); identity 
 in [Authentication](#authentication).
 
 ## Quick start — a new project
+
+The quickest start is a copy of one of the [examples](https://github.com/helex-solutions/mdbook-examples):
+each folder is a whole project. To start from nothing:
 
 1. **Add a `.mdbook/` config folder** to your content repo:
 
