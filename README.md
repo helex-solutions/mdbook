@@ -1600,6 +1600,7 @@ A plugin is a folder `plugins/<name>/` with an `index.mjs`, plus a line in
 |---|---|---|
 | `content(text, ctx)` | at build | rewrite a page's Markdown before anything else reads it; `ctx` adds `page`, `pages` (every page as `{ dest, link, names, aliases, access, lang, mount }`), `shared`, `warn`, `readFile(path)` (a file beside the page, never outside the project), `bodyOf(dest)`, `mayInclude(dest)` (may that page's text be shown on this one without reaching new readers) and `keep(key, value)` |
 | `markdown(md, ctx)` | at build | add markdown-it rules |
+| `pages(ctx)` | at build, once | add pages: return `[{ path, content, title?, lang?, sidebar? }]`; `ctx` adds `pages` (the site's pages, as for `content`), `langs`, `defaultLang`, `readFile(path)` (from the project folder) and `warn`. See below |
 | `theme: './theme.mjs'` | in the browser | a module exporting `{ slots, onPage }`: components for the page layout (`nav-bar-content-after`, `doc-before`, `doc-after`, `layout-bottom`) and a function run after each page is shown |
 | `clientOptions(options)` | at build | the part of the site's options the browser may see; without it, none |
 | `serve(ctx)` | under `mdbook serve` | returns the handler for `/_plugin/<name>/…`; `ctx` adds `store` (a small JSON store of the plugin's own), `auth` (whether the site has sign-in), `kept` (what `keep` stored at build time) and `events` (`on` / `emit`, for one plugin to tell another that something happened) |
@@ -1616,8 +1617,42 @@ What a plugin keeps with `keep` is written to `_private/<name>.json` in the buil
 does not know the rule, so keep there only what is useless without the server. The hooks
 run in the order of `plugins/plugins.yml`.
 
-Not available yet: hooks that add or remove pages, and plugins that live outside the mdbook
-repository.
+**Pages a plugin adds.** `path` is where the page lands, as for a page of the site
+(`lt/glossary.md` for a page in a second language); `sidebar: true` adds it at the end of
+its language's sidebar, otherwise it is reached by links. From then on it is an ordinary
+page: access rules, search, links, PDF and every plugin's `content` hook apply. A page that
+would replace a page of the site or another plugin's fails the build, compared without
+case; so does a path outside the site or under `public/`, `assets/` or a folder starting
+with `.` or `_`. A plugin that lists pages on a public page should leave out those whose
+`access` is not `'public'`. Removing or hiding pages is not possible.
+
+### A site's own plugins
+
+A plugin can live in the site's repository instead of in mdbook: a folder
+`.mdbook/plugins/<name>/` with an `index.mjs`, built like the ones above, switched on in
+`.mdbook/config.yml` by the same `plugins:` section:
+
+```text
+.mdbook/
+  config.yml          # plugins: { glossary: { file: data/terms.yml } }
+  plugins/
+    glossary/
+      index.mjs       # export default { name: 'glossary', pages(ctx) { … } }
+      theme.mjs       # optional, for the browser
+```
+
+- The name is lower-case letters, digits and `-`. A folder named like a plugin mdbook ships
+  fails the build, switched on or not.
+- Site plugins run after mdbook's own, in the order the `plugins:` section names them.
+- A site plugin may import Node's built-in modules, files in its own folder, and the packages
+  mdbook itself depends on (`vue` in a theme file, `js-yaml`, `markdown-it`). It runs from a
+  copy placed beside those: under `.mdbook/.cache/` at build, in the temp folder under
+  `mdbook serve`. Anything else it needs goes in its own `node_modules`.
+- `mdbook serve` reads the plugin from the project folder too, so a site plugin with a
+  `serve` hook must be deployed with the site's `.mdbook/` folder, not only with the built
+  site. If the folder is missing, the server stops at start with "unknown plugin".
+- It is the site's own code and runs with the build's and the server's rights: review it as
+  you would a build script.
 
 ## Presentation mode
 
