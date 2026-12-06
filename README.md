@@ -1326,7 +1326,7 @@ A name that matches no file is reported too.
 
 **Images beside pages.** With or without this plugin, an image kept next to the pages — not in
 `.gitbook/assets` — is copied into the site when a page shows it (`![](img/wave.png)`), under
-the same access check. Before v1.15 such an image was dropped and its alt text shown instead.
+the same access check. In v1.14 and earlier such an image was dropped and its alt text shown instead.
 
 ### `feedback` — "Was this page useful?"
 
@@ -1439,16 +1439,38 @@ What it reads: `display`, `group`, `choice` / `coding` / `open-choice` with
 `answerOption`, `boolean`, `string`, `text`, `integer`, `decimal`, `date`, `dateTime`,
 `time`, `url`; `required`, `repeats` on a choice, `maxLength`, `minValue` / `maxValue`;
 `enableWhen` with `enableBehavior`; answer weights as `itemWeight` (R5) or `ordinalValue`
-(R4). A score is a read-only `integer` or `decimal` item whose `calculatedExpression` is
-the sum of the weights of listed items, optionally times a constant:
+(R4). A score is a read-only `integer` or `decimal` item with a `calculatedExpression`.
+The common one, a sum of answer weights, also gets its range worked out:
 
 ```
 %resource.item.where(linkId in ('q1' | 'q2')).answer.value.weight().sum()
 ```
 
+Other expressions are computed by mdbook's own small FHIRPath evaluator, the same code in the
+browser and on the server:
+
+```
+(%resource.repeat(item).where(linkId='weight').answer.value / (%height / 100).power(2)).round(1)
+iif(%scores.part1 >= 5, %scores.part1 + %scores.part2, %scores.part1)
+```
+
+| In | Not in |
+|---|---|
+| paths, `where`, `select`, `repeat`, indexes `[0]` | dates and times, quantities with units |
+| `+ - * / div mod &`, comparisons, `and or xor implies`, `\|`, `in`, `contains` | `is`, `as`, `ofType` and other type functions |
+| `iif`, `exists`, `empty`, `all`, `count`, `sum`, `avg`, `min`, `max`, `first`, `last`, `distinct`, `not` | string functions |
+| `weight()`, `ordinal()`, `toInteger`, `toDecimal`, `round`, `abs`, `floor`, `ceiling`, `truncate`, `sqrt`, `power`, `ln`, `exp` | anything reaching outside the response |
+| SDC `variable`s on the questionnaire or an item; `%scores.<id>` or the score's own linkId for another score | |
+
+- A score counts only when every question its expression names is answered (and shows),
+  and every score it builds on is valid. Scores are worked out in the order they need.
+- `minValue` / `maxValue` on the score item, or `min` / `max` in the scores file, give its range.
+- An expression outside the subset, an undeclared variable, or scores that read each other in
+  a circle are reported in the build log, and that score shows "Not computable here".
+- For a `graded` questionnaire, give the first score a maximum, or the results show the value alone.
+
 **Not supported**, and reported in the build log: `answerValueSet`, repeating groups,
-`quantity`, `reference`, `attachment`, and score expressions of any other shape (shown as
-"Not computable here"). There is no FHIRPath engine in mdbook.
+`quantity`, `reference`, `attachment`.
 
 **On a static host** nothing leaves the reader's browser. **Under `mdbook serve` with
 [sign-in](#authentication)** the answers are also stored on the server, and the form
