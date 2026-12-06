@@ -1,0 +1,120 @@
+.mdbook-graded {
+  margin: 16px 0;
+  padding: 16px 20px 12px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg-soft);
+}
+.vp-doc .mdbook-graded-title {
+  margin: 0 0 8px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.mdbook-graded-question {
+  margin: 0 0 14px;
+  padding: 0 0 0 12px;
+  border: 0;
+  border-left: 3px solid transparent;
+}
+.mdbook-graded-question legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.mdbook-graded-no {
+  color: var(--vp-c-text-2);
+}
+.mdbook-graded-option label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+.mdbook-graded-option input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--vp-c-brand-1);
+}
+/* After a check: which questions were right — never which answer. */
+.mdbook-graded-question.is-right {
+  border-left-color: var(--vp-c-success-1, #18794e);
+}
+.mdbook-graded-question.is-wrong {
+  border-left-color: var(--vp-c-danger-1, #b8272c);
+}
+.mdbook-graded-question.is-right legend::after {
+  content: ' ✓';
+  color: var(--vp-c-success-1, #18794e);
+}
+.mdbook-graded-question.is-wrong legend::after {
+  content: ' ✗';
+  color: var(--vp-c-danger-1, #b8272c);
+}
+.mdbook-graded-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--vp-c-divider);
+}
+.mdbook-graded-check {
+  padding: 2px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--vp-button-brand-text);
+  background: var(--vp-button-brand-bg);
+}
+.mdbook-graded-check:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.mdbook-graded-status {
+  font-size: 14px;
+}
+.mdbook-graded-status.is-error {
+  color: var(--vp-c-danger-1, #b8272c);
+}
+
+.mdbook-grades {
+  margin: 16px 0;
+}
+.mdbook-grades-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.vp-doc a.mdbook-grades-csv {
+  margin-left: auto;
+  font-size: 13px;
+}
+.vp-doc .mdbook-grades-note {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--vp-c-text-2);
+}
+.vp-doc .mdbook-grades table {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+@media print {
+  .mdbook-graded {
+    background: none;
+    break-inside: avoid;
+  }
+  .mdbook-graded-bar {
+    display: none;
+  }
+  .mdbook-graded-option input {
+    display: none;
+  }
+  .mdbook-graded-option label::before {
+    content: '☐';
+    flex: none;
+  }
+}
