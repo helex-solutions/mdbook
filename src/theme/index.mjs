@@ -9,11 +9,13 @@ import Present from './present.mjs'
 import Footer from './footer.mjs'
 import Breadcrumbs from './breadcrumbs.mjs'
 import Related from './related.mjs'
+import Links from './links.mjs'
 import Zoom from './zoom.mjs'
 import Pdf from './pdf.mjs'
 import OpenApi from './openapi.mjs'
 import Auth from './auth.mjs'
 import { renderMermaid } from './mermaid.mjs'
+import { pluginSlot, pluginsOnPage } from './plugins.mjs'
 import './styles/base.css'
 import './styles/smart-text.css'
 import './styles/print.css'
@@ -38,10 +40,10 @@ export default {
   // presentation-mode controls once per layout.
   Layout: () =>
     h(DefaultTheme.Layout, null, {
-      'nav-bar-content-after': () => [h(Zoom), h(Pdf), h(Auth)],
-      'doc-before': () => h(Breadcrumbs),
-      'doc-after': () => [h(Related), h(Comments)],
-      'layout-bottom': () => [h(Footer), h(Present), h(OpenApi)]
+      'nav-bar-content-after': () => [h(Zoom), h(Pdf), h(Auth), ...pluginSlot('nav-bar-content-after')],
+      'doc-before': () => [h(Breadcrumbs), ...pluginSlot('doc-before')],
+      'doc-after': () => [h(Related), h(Links), ...pluginSlot('doc-after'), h(Comments)],
+      'layout-bottom': () => [h(Footer), h(Present), h(OpenApi), ...pluginSlot('layout-bottom')]
     }),
   setup() {
     const route = useRoute()
@@ -62,6 +64,7 @@ export default {
     const run = () => {
       renderMermaid()
       markCurrentLink()
+      pluginsOnPage(withBase('/'))
     }
     onMounted(() => {
       if (redirectIfNeeded()) return

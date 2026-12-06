@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 import pc from 'picocolors'
 import { loadConfig, applySpaceConfig } from './config.mjs'
 import { ingestGitbook } from './ingest/gitbook.mjs'
@@ -15,6 +16,8 @@ import { transformGitbookCards } from './ingest/cards.mjs'
 import { transformFileEmbeds } from './ingest/file-embed.mjs'
 import { applySeoFrontmatter, deriveDescription } from './ingest/seo.mjs'
 import { auditLinks } from './ingest/links.mjs'
+import { buildLinkIndex, backlinksFor, graphFor } from './ingest/link-index.mjs'
+import { loadBibliography, applyBibliography } from './ingest/bibliography.mjs'
 import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
 import { expandConceptMatrices } from './ingest/concept-matrix.mjs'
 import { loadOpenapiSpecs, authFromSchemes } from './ingest/openapi.mjs'
@@ -28,6 +31,7 @@ import {
 } from './auth/acl.mjs'
 import { normalizeAccess } from './auth/config.mjs'
 import { buildPdfManifest } from './pdf/manifest.mjs'
+import { loadPlugins, configSource, themeSource } from './plugins.mjs'
 import { pdfBundle } from './pdf/config.mjs'
 import { fetchThemes } from './pdf/client.mjs'
 
@@ -155,6 +159,19 @@ function breadcrumbsFor(dest, folderLabels, destSet, base = '/') {
   return crumbs
 }
 
+// The node_modules folder that holds mdbook's dependencies. In a checkout that
+// is mdbook's own; installed as a package (`npx github:…`, `npm i`) npm hoists
+// the dependencies BESIDE mdbook, so its own node_modules does not exist and
+// the staged site could not resolve `vue`. Ask the resolver where vue really is.
+export function dependencyRoot() {
+  try {
+    const vue = createRequire(import.meta.url).resolve('vue/package.json')
+    return path.resolve(path.dirname(vue), '..')
+  } catch {
+    return path.resolve(MDBOOK_SRC, '..', 'node_modules')
+  }
+}
+
 // Exported for tests: staging is where a page's access is resolved and where the
 // search-index decision is made, so the rule is exercised without a full build.
 export function stageContent(cfg, model, openapiSpecs = {}) {
@@ -164,7 +181,7 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
 
   // Make mdbook's dependencies (vue, vitepress, markdown-it plugins) resolvable
   // from the staging root, which otherwise has no node_modules on its path.
-  const mdbookModules = path.resolve(MDBOOK_SRC, '..', 'node_modules')
+  const mdbookModules = dependencyRoot()
   const link = path.join(staging, 'node_modules')
   try {
     fs.symlinkSync(mdbookModules, link, 'junction')
@@ -200,6 +217,25 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
     attachmentSources.map((a) => [a.mount ?? null, readAttachmentIndex(a.srcDir)])
   )
   const diagramWarnings = []
+  // `[@key]` citations: the BibTeX file is read once; a missing file fails here.
+  const bib = loadBibliography(cfg.bibliography, cfg.projectRoot)
+  const unknownCitations = []
+  // Who links to whom, over the whole site, before any page is written — a
+  // page's "Linked from" depends on every other page. Access is resolved the
+  // same way as below, so a gated page's title never reaches a wider audience.
+  const linkIndex = cfg.links
+    ? buildLinkIndex(model.contentFiles, {
+        base: cfg.site.base,
+        readText: (f) => f.content ?? (f.src?.endsWith('.md') ? fs.readFileSync(f.src, 'utf8') : ''),
+        accessOf: (f, text) =>
+          aclOpts
+            ? resolveAccess(f.dest, {
+                pageAccess: normalizeAccess(f.access) || readAccessFrontmatter(text),
+                ...aclOpts
+              })
+            : 'public'
+      })
+    : null
   for (const f of model.contentFiles) {
     const dest = path.join(staging, f.dest)
     fs.mkdirSync(path.dirname(dest), { recursive: true })
@@ -249,6 +285,11 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
           sort: cfg.openapi.sort,
           configured: Object.keys(cfg.openapi.specs)
         })
+      if (bib) {
+        const cited = applyBibliography(text, bib)
+        text = cited.text
+        for (const key of cited.unknown) unknownCitations.push(`${f.dest}: @${key}`)
+      }
       // Harden against VitePress's Vue compiler (stray `<Tag>` / `{{…}}` in prose).
       text = hardenMarkdown(text)
       text = transformGitbookCards(text) // GitBook card tables -> card grid
@@ -277,6 +318,16 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
       if (crumbs.length) extra.breadcrumbs = crumbs
       const related = relatedFor(f, docIndex, text, model.folderLabels || {})
       if (related.length) extra.related = related
+      if (linkIndex && !f.pdf) {
+        if (cfg.links.backlinks) {
+          const backlinks = backlinksFor(f.dest, linkIndex)
+          if (backlinks.length) extra.backlinks = backlinks
+        }
+        if (cfg.links.graph) {
+          const graph = graphFor(f.dest, linkIndex)
+          if (graph) extra.graph = graph
+        }
+      }
       text = applySeoFrontmatter(text, {
         title: f.title,
         description: f.description?.trim() || deriveDescription(text),
@@ -348,6 +399,12 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
     if (diagramWarnings.length > 25) console.log(`  … and ${diagramWarnings.length - 25} more`)
   }
 
+  if (unknownCitations.length) {
+    log(pc.yellow(`${unknownCitations.length} citation(s) name a key the bibliography does not have:`))
+    for (const w of unknownCitations.slice(0, 25)) console.log(`  ${pc.dim(w)}`)
+    if (unknownCitations.length > 25) console.log(`  … and ${unknownCitations.length - 25} more`)
+  }
+
   // Resolve/neutralize image references so a missing asset can't fail the build.
   // On a portal, an attachment lives under its space's mount, so the page's mount
   // decides where its `files/…` reference resolves.
@@ -377,16 +434,17 @@ export function stageContent(cfg, model, openapiSpecs = {}) {
   return staging
 }
 
-function writeVitepressProject(cfg, model, staging) {
+async function writeVitepressProject(cfg, model, staging) {
   const vpDir = path.join(staging, '.vitepress')
   fs.mkdirSync(path.join(vpDir, 'theme'), { recursive: true })
 
   const bundle = makeBundle(cfg, model)
   const factory = path.join(MDBOOK_SRC, 'vitepress.mjs')
-  const config =
-    `import { createMdbookConfig } from ${JSON.stringify(factory)}\n` +
-    `export default createMdbookConfig(${JSON.stringify(bundle, null, 2)})\n`
-  fs.writeFileSync(path.join(vpDir, 'config.mjs'), config)
+  // Enabled plugins are imported by the generated files; with none enabled the
+  // two files are exactly what they were before plugins existed.
+  const plugins = await loadPlugins(cfg.plugins)
+  if (plugins.length) log(`plugins: ${plugins.map((p) => pc.bold(p.name)).join(', ')}`)
+  fs.writeFileSync(path.join(vpDir, 'config.mjs'), configSource(factory, bundle, cfg.plugins))
 
   // Theme entry: mdbook theme + the selected skin stylesheet.
   const skin = cfg.theme.skin || 'default'
@@ -395,10 +453,12 @@ function writeVitepressProject(cfg, model, staging) {
     log(pc.yellow(`skin "${skin}" not found, using "default"`))
     skinFile = path.join(MDBOOK_SRC, 'theme', 'skins', 'default.css')
   }
-  const themeEntry =
-    `import theme from ${JSON.stringify(path.join(MDBOOK_SRC, 'theme', 'index.mjs'))}\n` +
-    `import ${JSON.stringify(skinFile)}\n` +
-    `export default theme\n`
+  const themeEntry = themeSource(
+    path.join(MDBOOK_SRC, 'theme', 'index.mjs'),
+    skinFile,
+    plugins,
+    path.join(MDBOOK_SRC, 'theme', 'plugins.mjs')
+  )
   fs.writeFileSync(path.join(vpDir, 'theme', 'index.js'), themeEntry)
 }
 
@@ -455,7 +515,7 @@ async function prepare(projectRoot, overrides = {}) {
     await expandConceptMatrices(staging, cfg.txServer)
   }
   reportDeadLinks(staging, model)
-  writeVitepressProject(cfg, model, staging)
+  await writeVitepressProject(cfg, model, staging)
   return { cfg, model, staging }
 }
 

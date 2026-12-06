@@ -29,12 +29,15 @@ Real sites built with mdbook — click a thumbnail for the live site (see
 - 🎨 **Skins** — swappable themes (`default`, `ocean`, `paper`, plus brand skins `helex`, `taltech`)
 - 🧭 **Menu** — nav & sidebar auto-generated from your content; extendable or overridable in config. On a plain folder tree each top-level section gets its own sidebar, folders sort before files, and a page can set `sidebarTitle` to keep its menu label short
 - 🧵 **Orientation at scale** — breadcrumbs above every page, and a **Related** block cross-linking the same document id across parallel trees (a spec ↔ its validation ↔ the story it traces from)
+- 🕸️ **Linked from + graph** — opt-in: under each page, the pages that link to it and a small graph of its neighbourhood, built from the links already in the text (see [Links between pages](#links-between-pages))
+- 📚 **Bibliography** — opt-in: `[@key]` citations resolved against a BibTeX file, numbered per page with a reference list (see [Bibliography](#bibliography))
+- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. The first is `http-run`: a request in a code block that the reader can run (see [Plugins](#plugins))
 - 🌍 **Multilingual** — first-class locales (default language at `/`, others under `/<lang>/`)
 - 🧩 **Owliki smart-text** — callouts, tabsets, links-list/grid-list, `+++` collapsibles, `page:`/`cs:`/`vs:`/`concept:` links, `files/` images, page icons, GitBook card tables
 - 📊 **Diagrams** — draw.io (including the wiki's versioned `{{drawio:name}}` macro, which always resolves to the newest saved version), Mermaid, and PlantUML (opt-in server, see `diagrams:`)
 - 💻 **Code** — Shiki highlighting for every fenced block; a fence that cites a source file (```` ```43:58:src/Foo.java ````) is highlighted by the file's extension and captioned with the path
 - 📄 **PDFs** — a PDF stored in the repo is published like a page: listed in the menu, previewed inline and downloadable (see [PDFs](#pdfs))
-- 🖨️ **PDF export** — the opposite direction: a **Download PDF** control on every page turns the page, or the whole book, into a document — numbered, with a cover and contents. Needs the [md2pdf](https://github.com/helex-solutions/md2pdf) service (see [PDF export](#pdf-export)). Every site prints properly from Ctrl-P regardless
+- 🖨️ **PDF export** — the opposite direction: a **Download PDF** control on every page turns the page, a section with all its subpages, or the whole book into a document — numbered, with a cover and contents. Needs the [md2pdf](https://github.com/helex-solutions/md2pdf) service (see [PDF export](#pdf-export)). Every site prints properly from Ctrl-P regardless
 - 🌐 **OpenAPI** — render one or many OpenAPI 3.1 / 3.0 / Swagger 2.0 documents into searchable reference pages, from a whole document down to a single operation, with an optional try-it console authenticated via OpenID Connect (see [OpenAPI](#openapi))
 - 🔗 **Terminology** — `{{csc:}}`/`{{vsc:}}` concept tables fetched from a FHIR server at build time; `{{def:}}` renders an include card naming the definition
 - 🏷️ **SEO** — per-page titles/descriptions, `sitemap.xml`, canonical + Open Graph/Twitter tags, JSON-LD and `robots.txt`. Descriptions, languages and site URL are read from the Owliki export when authored (site URL also auto-detected in CI), with first-paragraph/CI inference as the fallback; page **tags** are emitted as `<meta name="keywords">`
@@ -112,7 +115,7 @@ in [Authentication](#authentication).
        steps:
          - uses: actions/checkout@v7
          - id: mdbook
-           uses: helex-solutions/mdbook@v1.9.0   # pin to a release tag (see Versioning)
+           uses: helex-solutions/mdbook@v1.10.1  # pin to a release tag (see Versioning)
            with: { project: . }
          - uses: actions/configure-pages@v6
          - uses: actions/upload-pages-artifact@v5
@@ -138,7 +141,7 @@ in [Authentication](#authentication).
 
 ### Versioning
 
-Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.9.0`) so your site builds are
+Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.10.1`) so your site builds are
 deterministic — `main` can move without silently redeploying your site. See the
 [releases](https://github.com/helex-solutions/mdbook/releases). Use `@main` only if you want the
 latest, unreleased changes.
@@ -149,7 +152,14 @@ exact version, so `@v1` resolves to nothing — upgrade by changing the pin.
 
 **Upgrading from `v1.7.0`.** Two things change for wiki-export sites, both one line each. From
 `v1.8.0` there is nothing to do — `v1.8.1`, `v1.8.2` and `v1.8.3` are patches, and `v1.9.0` adds
-PDF export, which does not exist for a site until `pdf.server` names the md2pdf service.
+PDF export, which does not exist for a site until `pdf.server` names the md2pdf service. `v1.10.0`
+adds a *Page + subpages* download to that export, which is likewise inert without one.
+
+`v1.10.1` puts a ceiling on how large a multi-page export may be — 200 pages or 32 MB, whichever
+it reaches first — and answers `413` above it rather than assembling a document heavy enough to
+exhaust the serving process. A site whose own book is bigger than that and which was relying on
+the slow path should raise `pdf.maxPages` and `pdf.maxBytes`, or set either to `0`; see
+[How big an export may be](#how-big-an-export-may-be).
 
 `comments.mapping` must read `owliki` if it carried the retired name. Both spellings resolved to
 the same discussion term — the page code — so changing the word keeps every existing thread; a
@@ -169,17 +179,17 @@ nothing at all.
 **To publish a new mdbook version:**
 
 ```bash
-git tag -a v1.9.1 -m "…" && git push origin v1.9.1   # patch; v1.10.0 for features
+git tag -a v1.10.2 -m "…" && git push origin v1.10.2   # patch; v1.11.0 for features
 ```
 
-Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.9.1`, and
+Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.10.2`, and
 `:latest` as well because that is a plain release number. A pre-release (`v2.0.0-rc1`) publishes
 its own tag and leaves `:latest` alone, so nobody gets a release candidate from an untagged pull.
 The *Docker image* workflow is still dispatchable by hand for a one-off build from a branch.
 
 Two things the tag push cannot do for you:
 
-- **Check the tag is on `main` before pushing it** — `git merge-base --is-ancestor v1.9.1 origin/main`.
+- **Check the tag is on `main` before pushing it** — `git merge-base --is-ancestor v1.10.2 origin/main`.
   A tag on a commit that a force-push has since orphaned still builds, and produces an image of a
   tree the repository no longer has. That has happened.
 - **Make a brand-new package public.** The first publish of a repository's image creates a
@@ -187,7 +197,7 @@ Two things the tag push cannot do for you:
   `unauthorized` rather than "not found" — which reads like a broken login. Flip it once, in the
   package's settings, and every later publish inherits it.
 
-Then bump `@v1.9.0` → `@v1.9.1` in each consumer's `.github/workflows/mdbook.yml` and push —
+Then bump `@v1.10.1` → `@v1.10.2` in each consumer's `.github/workflows/mdbook.yml` and push —
 a deliberate step, so upgrades are reviewed rather than automatic.
 
 ## Local preview
@@ -232,9 +242,12 @@ source:
 pdf:
   server: http://md2pdf:18509  # REQUIRED — naming the server is the switch
   token: ${MD2PDF_TOKEN}       # if the service requires one (env, never inline)
-  scope: [page, book]          # which downloads to offer
+  scope: [page, subpages,      # which downloads to offer; the first of them
+          book]                #   is what the button does on a plain click
   theme: site                  # site (the site's own skin) | plain | helex |
                                #   helex-onepager — or any theme md2pdf mounts
+  maxPages: 200                # refuse a multi-page export larger than this
+  maxBytes: 32mb               #   ...or heavier than this (0 disables either)
   numbered: true               # prefix 1. / 1.1 into heading text
   format: A4
   margin: { top: 18mm, right: 16mm, bottom: 20mm, left: 16mm }
@@ -273,6 +286,21 @@ search:
   exclude:
     - glossary.md
     - CHANGELOG.md
+
+# Links between pages (optional) — "Linked from" and a link graph under each
+# page. `links: true` turns on both; see Links between pages below.
+links:
+  backlinks: true
+  graph: true
+
+# Bibliography (optional) — a BibTeX file for [@key] citations. A path from the
+# project root (or .mdbook/), or { file, title } to rename the "References" heading.
+bibliography: references.bib
+
+# Plugins (optional) — features shipped with mdbook that are OFF unless named
+# here. `true` turns one on; a section turns it on with options. See Plugins below.
+plugins:
+  http-run: true
 
 # Comments (optional) — Giscus / GitHub Discussions, mounted after each page.
 comments:
@@ -465,9 +493,37 @@ PDFs *stored in the repo*, published as pages — PDFs **in**. This one turns
 *pages* into PDFs — **out**. They are configured by two different keys:
 `source.pdf` for the first, the top-level `pdf:` block for this one.
 
-With it enabled, every page carries a **Download PDF** control in the nav bar,
-offering the page itself and — if you enable it — the whole book as one document
-with a cover, a table of contents and numbered sections.
+With it enabled, every page carries a **Download PDF** control in the nav bar. It
+is a split button: clicking it downloads the page, and the caret beside it offers
+the wider documents.
+
+| `pdf.scope` entry | Button | What the document contains |
+|---|---|---|
+| `page` | **This page** | the page, on its own |
+| `subpages` | **Page + subpages** | the page and every page under it in the menu |
+| `book` | **Whole book** | every page in the site, in menu order |
+
+`subpages` and `book` come out as one document with a cover, a table of contents
+and numbered sections — `1. Guide`, `2. Installing`, and `2.1`, `2.2` inside
+each. `subpages` is the one most readers want: a section of a handbook is a
+document someone can actually be handed, where the whole site is a book nobody
+reads in one sitting.
+
+All three are enabled by default. `scope` is also an **order** — its first entry
+is what a plain click does, so `scope: [subpages, page, book]` makes the section
+the default download and leaves the single page in the menu.
+
+### What "under it in the menu" means
+
+The **menu**, not the folder. The subtree is taken from the sidebar the reader
+navigated, so a `SUMMARY.md` that files a page under a chapter it shares no path
+with still exports as the menu reads. In the auto folder-tree layout the two are
+the same thing anyway.
+
+Asked from a page with no children, `subpages` gives exactly what `page` gives —
+the same document, that page's own frontmatter layout directives included — so
+the control never fails on a leaf page. Asked from the home page, it is the whole
+menu, which is the book.
 
 ### What it needs
 
@@ -504,8 +560,9 @@ from its own `dist/`, inlines the stylesheet and images, and posts it to md2pdf.
 
 The browser never talks to md2pdf. That is what lets **access control apply to the
 export**: on a gated site a reader cannot export a page they cannot read, and a
-whole-book export contains exactly the pages *that reader* may see — the rest are
-listed at the end rather than silently dropped.
+multi-page export contains exactly the pages *that reader* may see — the rest are
+listed at the end rather than silently dropped. A `subpages` export is refused
+outright if the reader may not read the page it was asked from.
 
 **The feature therefore needs `mdbook serve`.** On a statically hosted site
 (GitHub Pages) there is no endpoint to answer, so the control hides itself rather
@@ -570,8 +627,42 @@ pdf: { orientation: landscape, margins: narrow, scale: 0.9, tables: fit }
 | `scale` | `0.5`–`1.5` |
 | `tables` | `fit` — shrink wide tables to the page instead of overflowing it |
 
-These apply to a single-page export only; a book export ignores them, because a
-dozen pages each claiming a different page box cannot all be honoured.
+These apply to a single-page export only; a `subpages` or `book` export of
+several pages ignores them, because a dozen pages each claiming a different page
+box cannot all be honoured. (A `subpages` export that collapses to one page is a
+single-page export, and does honour them.)
+
+### How big an export may be
+
+A `subpages` or `book` export is assembled **in the serving process**, which
+serves everybody, so it has a ceiling. Over it, the download answers `413` with
+the numbers in it rather than producing a short document that looks complete:
+
+```
+this export is 2422 pages and the limit is 200 — download a section at a
+time, or raise pdf.maxPages for this site
+```
+
+| Key | Default | Checked |
+|---|---|---|
+| `pdf.maxPages` | `200` | before any page is read, so an oversized export costs nothing |
+| `pdf.maxBytes` | `32mb` | as the document grows, stopping at the page that crosses it |
+
+Two ceilings because they fail differently. Page count is a poor proxy for
+weight — images are inlined as `data:` URIs, so a page is *hundreds* of
+kilobytes, and a hundred screenshot-heavy pages outweigh a thousand plain ones —
+while the byte count cannot be known before the work is done. Both count only
+the pages **the reader asking may open**, since access control is applied first.
+
+`0` turns either off for a deployment that has measured its own site.
+
+**Why it matters on a big site.** The document is far more expensive than its
+own size: every page is parsed on the way through, so peak memory runs about an
+order of magnitude above the bytes. A 2400-page export measured as an
+out-of-memory kill of the server — which, with `restart unless-stopped`, makes
+one reader's click an outage for everyone. `docs/pdf-design.md` §4.2 has the
+measurements, and §4.3 explains why streaming is md2pdf's problem rather than a
+knob here.
 
 ### Heading numbering
 
@@ -908,6 +999,158 @@ mdbook can render a [Giscus](https://giscus.app) comment box after each page, ba
 Readers post with a one-time **“Sign in with GitHub”**; comments are stored as Discussions in the
 repo (moderate/reply there or inline), and the widget follows the site's light/dark theme. Omit the
 `comments` block to disable it.
+
+## Links between pages
+
+```yaml
+# .mdbook/config.yml
+links: true            # or { backlinks: true, graph: false }
+```
+
+With this set, every page that takes part in a link gets a block after its text:
+
+- **Linked from** — the pages whose text links to this one, by title.
+- **Graph** — the page in the middle, the pages it links to and is linked from around
+  it, and the links among those neighbours. Each node is a link. At most 24 neighbours
+  are drawn; the rest are counted beneath.
+
+Nothing is written by hand: the index is built from ordinary Markdown links (relative,
+absolute, to a folder's `README.md`, and Owliki `page:` links). Links inside code are
+ignored. A page carries only its own neighbourhood, so a large site does not ship one
+global graph.
+
+On a site with [authentication](#authentication), a page is named on another page only
+when it is public or falls under exactly the same access rule. A reader may therefore
+miss a link to a restricted page, and never sees the title of one they cannot open.
+
+The block is a navigation aid: it is left out of print and of a PDF export. Its two
+headings are in English.
+
+## Bibliography
+
+```yaml
+# .mdbook/config.yml
+bibliography: references.bib
+```
+
+```markdown
+REST was first described in a thesis [@fielding2000]. Several sources agree
+[@bender2013; @rfc9110, sec. 9].
+```
+
+Each page numbers its citations in order of first use and ends with a **References**
+list holding only the works it cites; a citation links to its entry. A page that already
+has a **References** heading gets the list under it. The list is plain HTML in the page
+body, so it is searchable, prints, and is part of a PDF export.
+
+- One file per site, read from the project root or `.mdbook/`. A missing file fails the build.
+- `[@key, p. 12]` adds a locator; `;` separates several works in one bracket.
+- A key the file does not have is left on the page as written and listed in the build
+  output, so a typo is visible in both places.
+- One style: numeric citations, author–year–title entries, with the DOI or URL as a link.
+  `{ file: references.bib, title: Kirjandus }` renames the heading.
+
+## Plugins
+
+A plugin is an optional feature that ships with mdbook, in the `plugins/` folder, behind
+a switch. [`plugins/plugins.yml`](plugins/plugins.yml) lists every one, **all off by
+default**. A site turns one on under the same key in its own config:
+
+```yaml
+# .mdbook/config.yml
+plugins:
+  http-run: true
+```
+
+With a plugin off, none of its code is loaded by the build, bundled into the site, or
+served. A name mdbook does not ship fails the build and lists the ones it does.
+
+| Plugin | What it adds |
+|---|---|
+| [`http-run`](#http-run--a-request-the-reader-can-run) | A Run button on ```` ```http run ```` code blocks |
+
+### `http-run` — a request the reader can run
+
+````markdown
+```http run
+GET https://hapi.fhir.org/baseR4/Patient?_count=1
+Accept: application/fhir+json
+```
+````
+
+The block is shown as highlighted HTTP with a **Run** button. Pressing it sends the
+request and shows the status, the time taken, the response headers and the body (JSON is
+indented) beneath, with a copy button on the body. The format is the usual one: request line, headers, a blank line, then
+a body. Without `run` the block is an ordinary code sample.
+
+**Many requests on one page.** Give a request a title and it becomes one collapsible
+row showing the method, the title and the path:
+
+````markdown
+```http run title="Create a patient"
+POST https://api.example.org/Patient
+Content-Type: application/json
+
+{ "name": "Mari Tamm" }
+```
+````
+
+- The title is a real heading, one level below the section it sits in, so it is listed
+  under **On this page** and found by search. Following such a link opens the row.
+- Titled requests start collapsed. `collapsed: false` in the plugin's options opens them
+  all; the word `open` or `collapsed` after the title settles one block either way.
+- A page with three or more titled requests gets **Expand all / Collapse all** above the first.
+- A request without a title is shown in full, as before.
+- In print, a collapsed request shows only its row.
+
+How it behaves:
+
+- Nothing is sent until the reader presses Run.
+- The request is made **by the reader's browser**, without cookies. The target server
+  must therefore allow cross-origin calls (CORS); public test servers usually do.
+- For a server that does not, a site running `mdbook serve` can name origins the server
+  may call on the reader's behalf:
+
+  ```yaml
+  plugins:
+    http-run:
+      proxy: [https://api.example.org]
+  ```
+
+  Only those exact origins are contacted, and only with GET and HEAD unless you add
+  `proxyMethods: [GET, POST]`. The server does not follow redirects, does not pass on the
+  reader's cookies or sign-in, stops at 1 MB and 15 seconds, and on a site with
+  [authentication](#authentication) answers only readers the site admits. On a static
+  host and under `mdbook dev` there is no such route, and the browser calls directly.
+
+  **What listing an origin means:** anyone who can open the site can have *the server*
+  send a request to that origin, choosing the path, the headers and the body. The call
+  arrives from the server's address, not the reader's. List an origin only if that is
+  acceptable for everything reachable on it — never an internal service that trusts
+  the docs server's address.
+- There is no sign-in for the target API. For an API behind OpenID Connect use the
+  [OpenAPI](#openapi) try-it console.
+
+### How a plugin is built
+
+A plugin is a folder `plugins/<name>/` with an `index.mjs`, plus a line in
+`plugins/plugins.yml`. Its default export may define any of:
+
+| Hook | Runs | Purpose |
+|---|---|---|
+| `markdown(md, ctx)` | at build | add markdown-it rules |
+| `theme: './theme.mjs'` | in the browser | a module exporting `{ slots, onPage }`: components for the page layout (`nav-bar-content-after`, `doc-before`, `doc-after`, `layout-bottom`) and a function run after each page is shown |
+| `clientOptions(options)` | at build | the part of the site's options the browser may see; without it, none |
+| `serve(ctx)` | under `mdbook serve` | returns the handler for `/_plugin/<name>/…` |
+
+`ctx` is `{ name, options, base }`. A plugin imports nothing from `src/`.
+
+Rules the server applies to every plugin route, which a plugin cannot loosen: the reader
+must satisfy the site's default access; a request other than GET/HEAD must come from the
+site's own pages; a request body is read up to 1 MB.
+
+Not available yet: hooks into ingestion and the page index, per-reader storage, and
+plugins that live outside the mdbook repository.
 
 ## Presentation mode
 
