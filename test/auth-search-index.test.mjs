@@ -129,3 +129,24 @@ test('a generated PDF page is published but not indexed', () => {
   const home = fs.readFileSync(path.join(staging, 'index.md'), 'utf8')
   assert.ok(!/^search: false$/m.test(home), 'a markdown page is still indexed')
 })
+
+test("a protected page's JS chunks are held to the page's access", async () => {
+  const { pageChunkAssets } = await import('../src/build.mjs')
+  const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'mdbook-chunks-'))
+  fs.mkdirSync(path.join(dist, 'assets'))
+  fs.writeFileSync(path.join(dist, 'hashmap.json'), JSON.stringify({ 'index.md': 'AAAA1111', 'staff_marking-guide.md': 'BocxZyr6', 'staff_old.md': 'NEWHASH1' }))
+  for (const f of ['index.md.AAAA1111.js', 'Staff_Marking-Guide.md.BocxZyr6.js', 'Staff_Marking-Guide.md.BocxZyr6.lean.js', 'staff_old.md.OLDHASH1.js', 'staff_old.md.NEWHASH1.js']) {
+    fs.writeFileSync(path.join(dist, 'assets', f), '')
+  }
+  const entries = [
+    { dest: 'index.md', access: 'public' },
+    { dest: 'Staff/Marking-Guide.md', access: ['teacher'] },
+    { dest: 'staff/old.md', access: 'authenticated' }
+  ]
+  assert.deepEqual(pageChunkAssets(entries, dist).sort((a, b) => a.prefix.localeCompare(b.prefix)), [
+    { prefix: '/assets/Staff_Marking-Guide.md.BocxZyr6.js', access: ['teacher'] },
+    { prefix: '/assets/Staff_Marking-Guide.md.BocxZyr6.lean.js', access: ['teacher'] },
+    { prefix: '/assets/staff_old.md.NEWHASH1.js', access: 'authenticated' }
+  ])
+  assert.deepEqual(pageChunkAssets(entries, path.join(dist, 'missing')), [])
+})
