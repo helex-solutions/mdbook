@@ -201,6 +201,41 @@ export function writePluginPrivate(out, kept = {}) {
   for (const n of names) fs.writeFileSync(path.join(dir, `${n}.json`), JSON.stringify(kept[n]))
 }
 
+// The JS chunks VitePress wrote for protected pages, as acl asset entries:
+// [{ prefix: '/assets/staff_marking-guide.md.BocxZyr6.js', access }], one for
+// the chunk and one for its `.lean.js` twin. VitePress names a page's chunk
+// after its path with `/` as `_`, and lists it in hashmap.json in lower case.
+export function pageChunkAssets(entries, dist, assetsDir = 'assets') {
+  const protectedEntries = entries.filter((e) => e.access && e.access !== 'public')
+  if (!protectedEntries.length) return []
+  let hashmap = {}
+  try {
+    hashmap = JSON.parse(fs.readFileSync(path.join(dist, 'hashmap.json'), 'utf8'))
+  } catch {
+    return []
+  }
+  const files = new Map()
+  let names = []
+  try {
+    names = fs.readdirSync(path.join(dist, assetsDir))
+  } catch {
+    return []
+  }
+  for (const name of names) {
+    if (!name.endsWith('.js')) continue
+    const m = /^(.+)\.([A-Za-z0-9_-]+)$/.exec(name.replace(/(\.lean)?\.js$/, ''))
+    if (!m || hashmap[m[1].toLowerCase()] !== m[2]) continue
+    const key = m[1].toLowerCase()
+    files.set(key, [...(files.get(key) || []), name])
+  }
+  const out = []
+  for (const e of protectedEntries) {
+    const key = String(e.dest).replace(/\\/g, '/').replace(/\//g, '_').toLowerCase()
+    for (const name of files.get(key) || []) out.push({ prefix: `/${assetsDir}/${name}`, access: e.access })
+  }
+  return out
+}
+
 // Exported for tests: staging is where a page's access is resolved and where the
 // search-index decision is made, so the rule is exercised without a full build.
 export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
@@ -517,6 +552,8 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
     // Pin the search-index chunk at the site default, so its audience is the one
     // the indexing decision above assumed — never widened by an `/assets/` rule.
     const searchAssets = [{ prefix: SEARCH_INDEX_PREFIX, access: cfg.auth.access }]
+    // Kept for after the VitePress build, which names each page's JS chunk.
+    cfg.aclEntries = aclEntries
     cfg.aclManifest = buildAclManifest({
       entries: aclEntries,
       rules: cfg.auth.rules,
@@ -720,6 +757,11 @@ export async function buildSite(projectRoot, overrides = {}) {
   }
   writePluginPrivate(cfg.build.out, cfg.pluginPrivate)
   if (cfg.auth && cfg.aclManifest) {
+    // A page's content is also in its JS chunk under /assets/, which client-side
+    // navigation fetches. Each protected page's chunk is held to the page's own
+    // access, or any reader of the site could fetch the page's text by name.
+    const chunks = pageChunkAssets(cfg.aclEntries || [], cfg.build.out)
+    cfg.aclManifest.assets = [...chunks, ...cfg.aclManifest.assets]
     fs.writeFileSync(path.join(cfg.build.out, 'acl.json'), JSON.stringify(cfg.aclManifest, null, 2))
     const n = Object.keys(cfg.aclManifest.pages).length
     log(`auth: acl.json written (${n} protected page(s), ${cfg.aclManifest.rules.length} rule(s))`)
