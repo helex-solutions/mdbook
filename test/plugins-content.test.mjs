@@ -97,6 +97,8 @@ test('wikilinks: label, heading, and a heading on the same page', () => {
   assert.equal(wiki('[[#Top part]]').text, '[Top part](#top-part)')
   assert.equal(wiki('| [[methods\\|m]] |').text, '| [m](/notes/methods) |')
   assert.equal(anchorOf('Õiged vastused & muu'), 'oiged-vastused-muu')
+  // The same ids the site gives its headings.
+  assert.deepEqual(['A/B testing', 'Node.js & more', '1. Intro', 'What is `GET`?'].map(anchorOf), ['a-b-testing', 'node-js-more', '_1-intro', 'what-is-get'])
 })
 
 test('wikilinks: the label is what was written, never the target title', () => {

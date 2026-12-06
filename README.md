@@ -1219,8 +1219,8 @@ $$
 
 `$…$` is a formula in the line; `$$…$$` on lines of its own is a displayed one. Formulas
 are typeset with KaTeX **while the site is built**: the page carries finished HTML with
-MathML beside it, nothing is computed in the reader's browser, and a formula is part of
-the page for print and the PDF export.
+MathML beside it, and nothing is computed in the reader's browser. Printing and the PDF
+export of a page with formulas have not been tried yet.
 
 - A dollar sign starts a formula only when it hugs its content: `$x$` is a formula,
   "from $5 to $10" is not. Write `\$` where a dollar sign would otherwise pair up.
@@ -1264,7 +1264,7 @@ and under `mdbook dev` it is not shown.
 
 - **On a site with [sign-in](#authentication):** signed-in readers answer, one answer per
   reader per page; answering again replaces it. `anonymous: true` also admits readers who
-  are not signed in, on pages that are public.
+  are not signed in, but only where the site's default access is `public` and the page is too.
 - **On a site without sign-in:** anyone answers. There is no identity, so "one answer
   each" is only as good as the browser's memory. `anonymous: false` turns the plugin off.
 - **Who sees the answers:** roles under `viewers` see each page's counts and notes under
@@ -1302,6 +1302,10 @@ write under the page. It needs `mdbook serve` with `auth:`; on a static host, un
   server's disk. A comment that has answers leaves an empty "removed" line so the answers
   keep their place.
 - Comments are plain text, 4000 characters at most, one level of replies.
+- The name shown beside a comment is the reader's sign-in name. Where that is an e-mail
+  address, the address is what other readers see.
+- In `private` mode a moderator's own new thread is seen by moderators only; to reach
+  students, answer in their threads or write on the page.
 - `labels:` sets every text shown; see `LABELS` in `plugins/comments/index.mjs`.
 - This is separate from [GitHub Discussions comments](#comments-github-discussions). If a
   site turns on both, both appear; choose one.
@@ -1317,8 +1321,8 @@ rebuild does not touch it.
 
 - **Keep it across deployments.** If a deployment replaces the project folder, point
   `MDBOOK_DATA` at a folder that survives, and back it up: it is the only copy.
-- In the Docker image, mount a writable volume for it (the `/site` volume may be
-  read-only): `-e MDBOOK_DATA=/data -v mdbook-data:/data`.
+- In the Docker image the server runs as user 10001. Give it a folder that user may write
+  to and name it in `MDBOOK_DATA` (the `/site` volume may be read-only).
 - One JSON file per page per plugin. It is sized for a course, not a forum.
 
 ### How a plugin is built

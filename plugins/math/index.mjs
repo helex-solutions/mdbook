@@ -7,8 +7,8 @@
 //   $$
 //
 // Formulas are typeset while the site is built, so the page carries finished
-// HTML (with MathML beside it for screen readers): nothing is computed in the
-// reader's browser, and the formula reaches search, print and the PDF export.
+// HTML (with MathML beside it for screen readers) and nothing is computed in
+// the reader's browser.
 //
 // A dollar sign is a formula only when it hugs its content: `$x$` is math,
 // "from $5 to $10" is not. Write `\$` for a dollar sign that would otherwise

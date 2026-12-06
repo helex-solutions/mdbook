@@ -11,8 +11,8 @@
 // and nearest folder wins.
 //
 // Each link is rewritten into an ordinary Markdown link while the site is
-// staged — before anything else reads the page. "Linked from", the link graph,
-// search and the PDF export therefore see it as they see any other link.
+// staged — before anything else reads the page. "Linked from" and the link
+// graph therefore count it as they count any other link.
 //
 // The label is what the author wrote, never the target's title: a title is only
 // used to FIND a page, so the title of a page a reader may not open is not
@@ -31,17 +31,20 @@ const norm = (s) =>
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '')
 
-// A heading's anchor, the way the site's own heading ids are made.
+// A heading's anchor, made exactly the way the site makes heading ids
+// (VitePress's slugify): punctuation becomes a dash, and an id never starts
+// with a digit.
 export const anchorOf = (heading) =>
   String(heading)
+    .replace(/`/g, '')
     .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .trim()
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0000-\u001f]/g, '')
+    .replace(/[\s~`!@#$%^&*()\-_+=[\]{}|\\;:"'“”‘’<>,.?/]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/^(\d)/, '_$1')
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-    .replace(/[\s_]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
 
 const dirOf = (dest) => (dest.includes('/') ? dest.slice(0, dest.lastIndexOf('/')) : '')
 
