@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import MarkdownIt from 'markdown-it'
+import attrs from 'markdown-it-attrs'
 import { applyMarkdown } from '../src/markdown/index.mjs'
 
 function render(src) {
@@ -14,6 +15,30 @@ test('tableAttrs: {.dense} after a multimd (colspan) table attaches to the table
   const out = render('| a | b |\n|---|---|\n| 1 ||\n{.dense}\n')
   assert.match(out, /<table[^>]*class="[^"]*\bdense\b/, 'table carries the dense class')
   assert.doesNotMatch(out, /\{\.dense\}/, 'the orphan marker is not left as literal text')
+  assert.match(out, /<td colspan="2">1<\/td>/, 'the merged cell keeps its text')
+})
+
+test('tables: merged cells keep their text, with or without a {.class} after the table', () => {
+  const rows = (out) => [...out.matchAll(/<tr>(.*?)<\/tr>/gs)].map((m) => m[1].replace(/\s+/g, ''))
+  // `||` merges across, `^^` merges down; one right after the other.
+  const src = '| A | B | C |\n|---|---|---|\n| x | y | z |\n| P | ^^ | ^^ |\n| Q | wide ||\n'
+  // VitePress loads markdown-it-attrs a second time, after mdbook's rules.
+  const twice = (text) => {
+    const md = new MarkdownIt({ html: true })
+    applyMarkdown(md, {})
+    md.use(attrs, { allowedAttributes: [] })
+    return md.render(text)
+  }
+  for (const out of [render(src), render(src + '{.dense}\n'), twice(src), twice(src + '{.dense}\n')]) {
+    assert.deepEqual(rows(out), [
+      '<th>A</th><th>B</th><th>C</th>',
+      '<td>x</td><tdrowspan="2">y</td><tdrowspan="2">z</td>',
+      '<td>P</td>',
+      '<td>Q</td><tdcolspan="2">wide</td>'
+    ])
+  }
+  // A span written as an attribute is still markdown-it-attrs' to apply.
+  assert.match(render('| A | B |\n|---|---|\n| one {colspan=2} | gone |\n'), /<td colspan="2">one<\/td>(?!<td>gone)/)
 })
 
 test('tableAttrs: a {.dense} not after a table is left to markdown-it-attrs (no table touched)', () => {

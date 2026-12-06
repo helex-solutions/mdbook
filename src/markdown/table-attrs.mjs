@@ -34,6 +34,35 @@ export function tableAttrs(md) {
     return self.renderToken(tokens, idx, options)
   }
 
+  // markdown-it-attrs also does `{colspan=2}` in a cell: after a table it hides
+  // the cells a span covers, counting from the header. multimd-table has already
+  // merged a `||` or `^^` cell and dropped the cells it covers, so attrs then
+  // hides real cells, the merged one included (`| a | b ||` lost `b`). Keep the
+  // spans multimd-table made out of attrs' sight and put them back after it;
+  // before curly_attributes, any span on a cell is multimd-table's. VitePress
+  // registers markdown-it-attrs a second time, after mdbook's, so they go back
+  // at the very end of the chain, past both.
+  const SPANS = ['colspan', 'rowspan']
+  md.core.ruler.before('curly_attributes', 'mdbook_stash_table_spans', (state) => {
+    for (const t of state.tokens) {
+      if ((t.type !== 'td_open' && t.type !== 'th_open') || !t.attrs) continue
+      const spans = t.attrs.filter(([k]) => SPANS.includes(k))
+      if (!spans.length) continue
+      t.meta = { ...t.meta, mdbookSpans: spans }
+      t.attrs = t.attrs.filter(([k]) => !SPANS.includes(k))
+    }
+    return false
+  })
+  md.core.ruler.push('mdbook_restore_table_spans', (state) => {
+    for (const t of state.tokens) {
+      const spans = t.meta?.mdbookSpans
+      if (!spans) continue
+      for (const [k, v] of spans) if (t.attrIndex(k) < 0) t.attrSet(k, v)
+      delete t.meta.mdbookSpans
+    }
+    return false
+  })
+
   md.core.ruler.after('curly_attributes', 'mdbook_table_attrs', (state) => {
     const t = state.tokens
     for (let i = 0; i < t.length - 2; i++) {
