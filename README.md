@@ -115,7 +115,7 @@ in [Authentication](#authentication).
        steps:
          - uses: actions/checkout@v7
          - id: mdbook
-           uses: helex-solutions/mdbook@v1.12.0  # pin to a release tag (see Versioning)
+           uses: helex-solutions/mdbook@v1.13.0  # pin to a release tag (see Versioning)
            with: { project: . }
          - uses: actions/configure-pages@v6
          - uses: actions/upload-pages-artifact@v5
@@ -141,7 +141,7 @@ in [Authentication](#authentication).
 
 ### Versioning
 
-Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.12.0`) so your site builds are
+Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.13.0`) so your site builds are
 deterministic — `main` can move without silently redeploying your site. See the
 [releases](https://github.com/helex-solutions/mdbook/releases). Use `@main` only if you want the
 latest, unreleased changes.
@@ -171,6 +171,15 @@ and from this version on pushing a release tag publishes the Docker image by its
 `v1.12.0` adds a second plugin, `quiz`: a self-check the reader answers on the page. Like every
 plugin it is off until a site's config turns it on, so nothing changes for a site that does not.
 
+`v1.13.0` adds four more plugins, off like the others: `math` (formulas), `wikilinks`
+(`[[Page]]` links), `feedback` (a "was this page helpful" vote) and `comments` (discussion under a
+page, for a site that signs its readers in). The last two keep what readers write in a data
+folder; see [Where plugins keep data](#where-plugins-keep-data).
+
+It also closes a gap in `mdbook serve` that every site with access rules should upgrade for: the
+index page of a gated folder was served to anyone who asked for the folder's address without the
+trailing slash (`/staff` rather than `/staff/`). The other pages of the folder were not affected.
+
 `comments.mapping` must read `owliki` if it carried the retired name. Both spellings resolved to
 the same discussion term — the page code — so changing the word keeps every existing thread; a
 config left alone stops threading by page code instead of silently threading by something else.
@@ -189,17 +198,17 @@ nothing at all.
 **To publish a new mdbook version:**
 
 ```bash
-git tag -a v1.12.1 -m "…" && git push origin v1.12.1   # patch; v1.13.0 for features
+git tag -a v1.13.1 -m "…" && git push origin v1.13.1   # patch; v1.14.0 for features
 ```
 
-Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.12.1`, and
+Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.13.1`, and
 `:latest` as well because that is a plain release number. A pre-release (`v2.0.0-rc1`) publishes
 its own tag and leaves `:latest` alone, so nobody gets a release candidate from an untagged pull.
 The *Docker image* workflow is still dispatchable by hand for a one-off build from a branch.
 
 Two things the tag push cannot do for you:
 
-- **Check the tag is on `main` before pushing it** — `git merge-base --is-ancestor v1.12.1 origin/main`.
+- **Check the tag is on `main` before pushing it** — `git merge-base --is-ancestor v1.13.1 origin/main`.
   A tag on a commit that a force-push has since orphaned still builds, and produces an image of a
   tree the repository no longer has. That has happened.
 - **Make a brand-new package public.** The first publish of a repository's image creates a
@@ -207,7 +216,7 @@ Two things the tag push cannot do for you:
   `unauthorized` rather than "not found" — which reads like a broken login. Flip it once, in the
   package's settings, and every later publish inherits it.
 
-Then bump `@v1.12.0` → `@v1.12.1` in each consumer's `.github/workflows/mdbook.yml` and push —
+Then bump `@v1.13.0` → `@v1.13.1` in each consumer's `.github/workflows/mdbook.yml` and push —
 a deliberate step, so upgrades are reviewed rather than automatic.
 
 ## Local preview
