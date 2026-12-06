@@ -93,9 +93,10 @@ test('fhirpath: work is capped; a failure is no number, not an exception', () =>
   assert.equal(numberOf(parse('true'), { resource: QR }), undefined)
 })
 
-test('fhirpath: mentions lists the literals, variables and scores a tree names', () => {
-  const m = mentions(parse("%resource.item.where(linkId = 'q1').answer.value + %w + %scores.s"))
-  assert.deepEqual([[...m.strings], [...m.vars].sort(), [...m.scores]], [['q1'], ['resource', 'scores', 'w'], ['s']])
+test('fhirpath: mentions lists the linkIds compared with linkId, the variables and the scores', () => {
+  const m = mentions(parse("%resource.item.where(linkId = 'q1').answer.value + %resource.repeat(item).where(linkId in ('q2' | 'q3')).count() + %w + %scores.s + iif(%w = 'q9', 1, 0)"))
+  assert.deepEqual([[...m.linkIds].sort(), [...m.vars].sort(), [...m.scores]], [['q1', 'q2', 'q3'], ['resource', 'scores', 'w'], ['s']], "'q9' is compared with a variable, not with linkId")
+  assert.throws(() => evaluate(parse('%context.answer.value'), { resource: QR }), /%context is not defined/)
 })
 
 // --- scores in the engine ---------------------------------------------------
@@ -174,6 +175,8 @@ test('scores: what cannot be computed is reported when the site is built, and ne
     item: [
       { linkId: 'n', type: 'integer' },
       scoreItem('dated', 'today().toString().length()'),
+      scoreItem('own', '%context.answer.value'),
+      scoreItem('typo', "%resource.item.where(linkId = 'nn').answer.value"),
       scoreItem('undeclared', '%weight * 2'),
       scoreItem('ghost', '%scores.nobody + 1'),
       scoreItem('l1', '%scores.l2 + 1'),
@@ -184,7 +187,9 @@ test('scores: what cannot be computed is reported when the site is built, and ne
   }
   const warnings = []
   const m = toModel(q, {}, (w) => warnings.push(w))
-  assert.equal(warnings.length, 7, warnings.join('\n'))
+  assert.equal(warnings.length, 9, warnings.join('\n'))
+  assert.match(warnings.join('\n'), /"own": it names %context/)
+  assert.match(warnings.join('\n'), /"typo": it reads "nn", which the questionnaire does not have/)
   assert.match(warnings.join('\n'), /"dated": today\(\) is not supported/)
   assert.match(warnings.join('\n'), /"undeclared": it names %weight/)
   assert.match(warnings.join('\n'), /"ghost": it names %scores.nobody/)
@@ -192,6 +197,19 @@ test('scores: what cannot be computed is reported when the site is built, and ne
   assert.match(warnings.join('\n'), /"onLoop": it is in, or builds on, a loop/)
   assert.match(warnings.join('\n'), /variable "v" is in text\/cql/)
   const results = computeScores(m, { n: 1 })
-  assert.deepEqual(results.filter((r) => r.id !== 'cql').map((r) => r.computable), [false, false, false, false, false, false])
+  assert.deepEqual(results.filter((r) => !['cql', 'typo'].includes(r.id)).map((r) => r.computable), [false, false, false, false, false, false, false])
   assert.equal(results.find((r) => r.id === 'cql').value, 1, 'the CQL variable is dropped; the expression itself is fine')
+})
+
+test('scores: an expression that names no question reads every question with weights, or all of them', () => {
+  const all = "%resource.repeat(item).answer.value.weight().sum()"
+  const q = { resourceType: 'Questionnaire', item: [choice('a'), choice('b'), { linkId: 'note', type: 'string' }, scoreItem('s', all)] }
+  const m = toModel(q)
+  assert.deepEqual(m.scores[0].reads, ['a', 'b'], 'the questions with weights')
+  const r = (answers) => computeScores(m, answers).map((x) => [x.value, x.valid, x.answered, x.required])[0]
+  assert.deepEqual(r({}), [0, false, 0, 2], 'no answers: not a valid 0')
+  assert.deepEqual(r({ a: 2 }), [2, false, 1, 2], 'half answered: not valid')
+  assert.deepEqual(r({ a: 2, b: 1 }), [3, true, 2, 2])
+  const plain = toModel({ resourceType: 'Questionnaire', item: [{ linkId: 'x', type: 'integer' }, { linkId: 'y', type: 'integer' }, scoreItem('n', '%resource.item.answer.value.count()')] })
+  assert.deepEqual(plain.scores[0].reads, ['x', 'y'], 'no weights anywhere: every question')
 })

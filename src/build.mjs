@@ -357,7 +357,7 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
   }
   // What to read first: from each page's `prerequisites:`, for every page that
   // names some or is named.
-  const prerequisites = buildPrerequisites(pluginPages || describePages(), {
+  const prerequisites = buildPrerequisites((pluginPages ||= describePages()), {
     readText: (dest) => rawText(fileByDest.get(dest)),
     base: cfg.site.base
   })

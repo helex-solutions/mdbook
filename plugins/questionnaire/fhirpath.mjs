@@ -6,7 +6,7 @@
 // arithmetic, comparison, `and`/`or`/`xor`/`implies`, `|`, `in`, `contains`,
 // `iif()`, aggregates (`sum`, `count`, `avg`, `min`, `max`), `weight()` /
 // `ordinal()`, number functions, variables (`%resource`, `%qresponse`, named
-// variables, `%scores.<id>`).
+// variables, `%scores.<id>`). `%context` — the score's own item — is not.
 //
 // Out: dates and times, quantities with units, types (`is`, `as`, `ofType`),
 // string functions, and anything that reaches outside the response. Such an
@@ -167,15 +167,21 @@ export function parse(text) {
   return tree
 }
 
-// Every string literal and %name the tree mentions — what it reads, roughly:
-// the caller matches literals against linkIds and names against variables.
+// What a tree names: `linkIds` compared with linkId (`linkId = 'q1'`,
+// `linkId in ('a' | 'b')`), the %variables it uses, and `%scores.<id>`.
 export function mentions(tree) {
-  const strings = new Set()
+  const linkIds = new Set()
   const vars = new Set()
   const scores = new Set()
+  const isLinkId = (n) => n?.t === 'member' && n.name === 'linkId'
+  const literals = (n) => (n?.t === 'lit' && typeof n.v === 'string' ? [n.v] : n?.t === 'bin' && n.op === '|' ? [...literals(n.l), ...literals(n.r)] : [])
   const walk = (n) => {
     if (!n || typeof n !== 'object') return
-    if (n.t === 'lit' && typeof n.v === 'string') strings.add(n.v)
+    if (n.t === 'bin' && (n.op === '=' || n.op === '~' || n.op === 'in')) {
+      if (isLinkId(n.l)) literals(n.r).forEach((x) => linkIds.add(x))
+      if (isLinkId(n.r) && n.op !== 'in') literals(n.l).forEach((x) => linkIds.add(x))
+    }
+    if (n.t === 'bin' && n.op === 'contains' && isLinkId(n.r)) literals(n.l).forEach((x) => linkIds.add(x))
     if (n.t === 'var') vars.add(n.name)
     // %scores.<id>
     if (n.t === 'member' && n.target?.t === 'var' && n.target.name === 'scores') scores.add(n.name)
@@ -183,7 +189,7 @@ export function mentions(tree) {
     for (const a of n.args || []) walk(a)
   }
   walk(tree)
-  return { strings, vars, scores }
+  return { linkIds, vars, scores }
 }
 
 // --- evaluation ---------------------------------------------------------------
@@ -289,7 +295,7 @@ export function evaluate(tree, env = {}) {
       case 'empty': return []
       case 'this': return self === undefined ? focus : [self]
       case 'var': {
-        if (n.name === 'resource' || n.name === 'qresponse' || n.name === 'context') return root
+        if (n.name === 'resource' || n.name === 'qresponse') return root
         if (n.name === 'scores') return [env.scores || {}]
         if (env.vars && Object.hasOwn(env.vars, n.name)) return env.vars[n.name]
         throw new Error(`%${n.name} is not defined`)

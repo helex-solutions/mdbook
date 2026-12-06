@@ -30,7 +30,7 @@ const MIN_VALUE = 'http://hl7.org/fhir/StructureDefinition/minValue'
 const MAX_VALUE = 'http://hl7.org/fhir/StructureDefinition/maxValue'
 const VARIABLE = 'http://hl7.org/fhir/StructureDefinition/variable'
 // What an expression may name without declaring it.
-const BUILT_IN_VARS = new Set(['resource', 'qresponse', 'context', 'scores'])
+const BUILT_IN_VARS = new Set(['resource', 'qresponse', 'scores'])
 
 // SDC `variable` extensions: [{ name, expression }], FHIRPath only.
 function variablesOf(list, warn, where) {
@@ -119,7 +119,7 @@ function linkExpressions(scores, index, warn) {
   const ids = new Set(scores.map((s) => s.id))
   for (const s of scores) {
     if (!s.expression) continue
-    const strings = new Set()
+    const strings = new Set() // linkIds the expression compares linkId with
     const named = new Set()
     const scoreRefs = new Set()
     // The expression, and the variables it uses — through each other, too.
@@ -129,7 +129,7 @@ function linkExpressions(scores, index, warn) {
     const used = new Set()
     const read = (text) => {
       const m = mentions(parse(text))
-      m.strings.forEach((x) => strings.add(x))
+      m.linkIds.forEach((x) => strings.add(x))
       m.scores.forEach((x) => scoreRefs.add(x))
       for (const n of m.vars) {
         named.add(n)
@@ -154,7 +154,16 @@ function linkExpressions(scores, index, warn) {
       delete s.vars
       continue
     }
+    const unknown = [...strings].filter((x) => !index.has(x) && !ids.has(x))
+    if (unknown.length) warn(`score "${s.id}": it reads ${unknown.map((u) => `"${u}"`).join(', ')}, which the questionnaire does not have`)
     s.reads = [...strings].filter((x) => index.has(x))
+    // An expression that names no question reads them all: every question with
+    // answer weights, or every question when none has any.
+    if (!s.reads.length && !scoreRefs.size && ![...strings].some((x) => ids.has(x))) {
+      const questions = [...index.values()].filter((it) => it.type !== 'group' && it.type !== 'display')
+      const weighted = questions.filter((it) => (it.options || []).some((o) => o.weight !== undefined))
+      s.reads = (weighted.length ? weighted : questions).map((it) => it.linkId)
+    }
     const after = [...new Set([...[...strings].filter((x) => ids.has(x)), ...scoreRefs])]
     if (after.length) s.after = after
   }
