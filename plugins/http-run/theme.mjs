@@ -89,7 +89,9 @@ async function run(block, { options, base }) {
   btn.disabled = true
   status.textContent = 'Running…'
   try {
-    const useProxy = (options.proxy || []).includes(target.origin)
+    // Through the server only for an origin and a method the site allowed there.
+    const useProxy =
+      (options.proxy || []).includes(target.origin) && (options.proxyMethods || []).includes(req.method)
     const r = (useProxy && (await viaProxy(req, base))) || (await direct(req))
     status.textContent = `${r.status} ${r.statusText || ''}`.trim() + ` · ${r.ms} ms · via ${r.via}`
     status.classList.add(r.status >= 400 ? 'is-error' : r.status >= 300 ? 'is-warn' : 'is-ok')

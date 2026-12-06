@@ -17,7 +17,14 @@
 //     http-run:
 //       proxy: [https://api.example.org]
 //
-// Only those exact origins are ever contacted by the server.
+// Only those exact origins are ever contacted by the server, and only with GET
+// and HEAD unless the site widens it:
+//
+//       proxyMethods: [GET, POST]
+//
+// Listing an origin lets anyone who can reach the site's pages have the SERVER
+// send such a request to it — the caller chooses path, headers and body. List an
+// origin only if that is acceptable for everything reachable on it.
 export { parseRequest } from './request.mjs'
 
 export const RUN_INFO = /^http\s+run\b/i
@@ -36,6 +43,12 @@ export function allowedOrigins(options = {}) {
 }
 
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
+
+// `proxyMethods` option -> the methods the server may forward. Read-only unless widened.
+export function allowedMethods(options = {}) {
+  const list = Array.isArray(options.proxyMethods) ? options.proxyMethods : ['GET', 'HEAD']
+  return new Set(list.map((m) => String(m).toUpperCase()).filter((m) => METHODS.has(m)))
+}
 // Never taken from the caller: they describe the hop, or carry a credential.
 const DROPPED = new Set(['host', 'cookie', 'content-length', 'connection', 'transfer-encoding', 'origin', 'referer'])
 const MAX_RESPONSE = 1024 * 1024
@@ -66,13 +79,14 @@ export default {
   theme: './theme.mjs',
 
   // The browser learns which origins to send through the server, nothing else.
-  clientOptions: (options) => ({ proxy: allowedOrigins(options) }),
+  clientOptions: (options) => ({ proxy: allowedOrigins(options), proxyMethods: [...allowedMethods(options)] }),
 
   // POST /_plugin/http-run/proxy  { method, url, headers, body }
   //   -> { status, statusText, headers, body, truncated, ms }
   serve({ options }) {
     const allowed = new Set(allowedOrigins(options))
     if (!allowed.size) return null // no origins named: no route at all
+    const methods = allowedMethods(options)
     return async (req, res, { path, json, readBody }) => {
       if (path !== '/proxy' || req.method !== 'POST') return json(404, { error: 'not found' })
       let ask
@@ -92,6 +106,7 @@ export default {
       if (!allowed.has(target.origin)) return json(403, { error: `origin not allowed: ${target.origin}` })
       const method = String(ask.method || 'GET').toUpperCase()
       if (!METHODS.has(method)) return json(400, { error: `method not allowed: ${method}` })
+      if (!methods.has(method)) return json(403, { error: `the server forwards only ${[...methods].join(', ')}` })
       const headers = {}
       for (const [k, v] of Object.entries(ask.headers || {})) {
         if (!DROPPED.has(k.toLowerCase()) && typeof v === 'string') headers[k] = v

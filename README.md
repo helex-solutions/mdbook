@@ -1080,10 +1080,17 @@ a body. Without `run` the block is an ordinary code sample.
       proxy: [https://api.example.org]
   ```
 
-  Only those exact origins are contacted. The server does not follow redirects, does not
-  pass on the reader's cookies or sign-in, stops at 1 MB and 15 seconds, and on a site
-  with [authentication](#authentication) answers only readers the site admits. On a
-  static host and under `mdbook dev` there is no such route, and the browser calls directly.
+  Only those exact origins are contacted, and only with GET and HEAD unless you add
+  `proxyMethods: [GET, POST]`. The server does not follow redirects, does not pass on the
+  reader's cookies or sign-in, stops at 1 MB and 15 seconds, and on a site with
+  [authentication](#authentication) answers only readers the site admits. On a static
+  host and under `mdbook dev` there is no such route, and the browser calls directly.
+
+  **What listing an origin means:** anyone who can open the site can have *the server*
+  send a request to that origin, choosing the path, the headers and the body. The call
+  arrives from the server's address, not the reader's. List an origin only if that is
+  acceptable for everything reachable on it — never an internal service that trusts
+  the docs server's address.
 - There is no sign-in for the target API. For an API behind OpenID Connect use the
   [OpenAPI](#openapi) try-it console.
 

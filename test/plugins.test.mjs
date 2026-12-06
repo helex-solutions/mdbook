@@ -72,7 +72,7 @@ test('an enabled plugin is imported by absolute path; only clientOptions reach t
   assert.match(config, new RegExp(`import plugin0 from "${PLUGINS_DIR.replace(/[/.\\-]/g, '\\$&')}/http-run/index\\.mjs"`))
   assert.match(config, /\{ plugins: \[\{ name: "http-run", plugin: plugin0/)
   const theme = themeSource('/m/theme/index.mjs', '/m/skin.css', loaded, '/m/theme/plugins.mjs')
-  assert.match(theme, /usePlugins\(\[\{ name: "http-run", theme: pluginTheme0, options: \{"proxy":\["https:\/\/api\.test"\]\} \}\]\)/)
+  assert.match(theme, /usePlugins\(\[\{ name: "http-run", theme: pluginTheme0, options: \{"proxy":\["https:\/\/api\.test"\],"proxyMethods":\["GET","HEAD"\]\} \}\]\)/)
   assert.ok(!theme.includes('s3'), 'an option the plugin did not publish must not reach the theme')
 })
 
@@ -228,4 +228,32 @@ test('server: on a gated site a plugin route needs the site\'s default access', 
   assert.equal((await ask(gatedUrl, body)).status, 401)
   assert.equal((await ask(gatedUrl, body, { 'x-user': 'ann', 'x-roles': 'other' })).status, 403)
   assert.equal((await ask(gatedUrl, body, { 'x-user': 'ann', 'x-roles': 'viewer' })).status, 200)
+})
+
+test('proxy: forwards only GET and HEAD unless the site widens it', async () => {
+  seen.length = 0
+  const post = await ask(siteUrl, { method: 'POST', url: `${upstreamOrigin}/a`, body: '{}' })
+  assert.equal(post.status, 403)
+  assert.match((await post.json()).error, /forwards only GET, HEAD/)
+  assert.equal(seen.length, 0)
+  const wide = await serveHandlers(
+    await loadPlugins(resolvePlugins({ 'http-run': { proxy: [upstreamOrigin], proxyMethods: ['get', 'post', 'bogus'] } }))
+  )
+  const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'mdbook-plugins-'))
+  const server = http.createServer(createHandler({ dist, quiet: true, plugins: wide }))
+  const url = await listen(server)
+  try {
+    const r = await (await ask(url, { method: 'POST', url: `${upstreamOrigin}/a`, body: '{}' })).json()
+    assert.equal(JSON.parse(r.body).method, 'POST')
+  } finally {
+    server.close()
+  }
+})
+
+test('server: behind a reverse proxy the forwarded host is the site\'s host', async () => {
+  const body = { method: 'GET', url: `${upstreamOrigin}/a` }
+  const ok = await ask(siteUrl, body, { Origin: 'https://docs.example.org', 'X-Forwarded-Host': 'docs.example.org', 'X-Forwarded-Proto': 'https' })
+  assert.equal(ok.status, 200)
+  const bad = await ask(siteUrl, body, { Origin: siteUrl, 'X-Forwarded-Host': 'docs.example.org' })
+  assert.equal(bad.status, 403, 'the internal address is not the site once a public host is forwarded')
 })

@@ -515,12 +515,17 @@ export function createHandler({ dist, base = '/', acl = null, auth = null, codec
       return json(session ? 403 : 401, { error: session ? 'forbidden' : 'unauthenticated' })
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      const host = (req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()
+      // The site's own host, found the way the sign-in callback finds it: the
+      // configured public URL, else what the reverse proxy forwarded, else Host.
+      let host = null
       let from = null
+      try {
+        host = new URL(originFor(req, auth)).host
+      } catch {}
       try {
         from = new URL(req.headers.origin).host
       } catch {}
-      if (!from || from !== host) {
+      if (!from || !host || from !== host) {
         access(req, res, 403, session?.name, `plugin-${name}-cross-origin`)
         return json(403, { error: 'cross-origin request refused' })
       }
