@@ -9,6 +9,7 @@ import Present from './present.mjs'
 import Footer from './footer.mjs'
 import Breadcrumbs from './breadcrumbs.mjs'
 import Related from './related.mjs'
+import Links from './links.mjs'
 import Zoom from './zoom.mjs'
 import Pdf from './pdf.mjs'
 import OpenApi from './openapi.mjs'
@@ -40,7 +41,7 @@ export default {
     h(DefaultTheme.Layout, null, {
       'nav-bar-content-after': () => [h(Zoom), h(Pdf), h(Auth)],
       'doc-before': () => h(Breadcrumbs),
-      'doc-after': () => [h(Related), h(Comments)],
+      'doc-after': () => [h(Related), h(Links), h(Comments)],
       'layout-bottom': () => [h(Footer), h(Present), h(OpenApi)]
     }),
   setup() {

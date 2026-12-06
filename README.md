@@ -29,6 +29,8 @@ Real sites built with mdbook — click a thumbnail for the live site (see
 - 🎨 **Skins** — swappable themes (`default`, `ocean`, `paper`, plus brand skins `helex`, `taltech`)
 - 🧭 **Menu** — nav & sidebar auto-generated from your content; extendable or overridable in config. On a plain folder tree each top-level section gets its own sidebar, folders sort before files, and a page can set `sidebarTitle` to keep its menu label short
 - 🧵 **Orientation at scale** — breadcrumbs above every page, and a **Related** block cross-linking the same document id across parallel trees (a spec ↔ its validation ↔ the story it traces from)
+- 🕸️ **Linked from + graph** — opt-in: under each page, the pages that link to it and a small graph of its neighbourhood, built from the links already in the text (see [Links between pages](#links-between-pages))
+- 📚 **Bibliography** — opt-in: `[@key]` citations resolved against a BibTeX file, numbered per page with a reference list (see [Bibliography](#bibliography))
 - 🌍 **Multilingual** — first-class locales (default language at `/`, others under `/<lang>/`)
 - 🧩 **Owliki smart-text** — callouts, tabsets, links-list/grid-list, `+++` collapsibles, `page:`/`cs:`/`vs:`/`concept:` links, `files/` images, page icons, GitBook card tables
 - 📊 **Diagrams** — draw.io (including the wiki's versioned `{{drawio:name}}` macro, which always resolves to the newest saved version), Mermaid, and PlantUML (opt-in server, see `diagrams:`)
@@ -268,6 +270,16 @@ search:
   exclude:
     - glossary.md
     - CHANGELOG.md
+
+# Links between pages (optional) — "Linked from" and a link graph under each
+# page. `links: true` turns on both; see Links between pages below.
+links:
+  backlinks: true
+  graph: true
+
+# Bibliography (optional) — a BibTeX file for [@key] citations. A path from the
+# project root (or .mdbook/), or { file, title } to rename the "References" heading.
+bibliography: references.bib
 
 # Comments (optional) — Giscus / GitHub Discussions, mounted after each page.
 comments:
@@ -966,6 +978,56 @@ mdbook can render a [Giscus](https://giscus.app) comment box after each page, ba
 Readers post with a one-time **“Sign in with GitHub”**; comments are stored as Discussions in the
 repo (moderate/reply there or inline), and the widget follows the site's light/dark theme. Omit the
 `comments` block to disable it.
+
+## Links between pages
+
+```yaml
+# .mdbook/config.yml
+links: true            # or { backlinks: true, graph: false }
+```
+
+With this set, every page that takes part in a link gets a block after its text:
+
+- **Linked from** — the pages whose text links to this one, by title.
+- **Graph** — the page in the middle, the pages it links to and is linked from around
+  it, and the links among those neighbours. Each node is a link. At most 24 neighbours
+  are drawn; the rest are counted beneath.
+
+Nothing is written by hand: the index is built from ordinary Markdown links (relative,
+absolute, to a folder's `README.md`, and Owliki `page:` links). Links inside code are
+ignored. A page carries only its own neighbourhood, so a large site does not ship one
+global graph.
+
+On a site with [authentication](#authentication), a page is named on another page only
+when it is public or falls under exactly the same access rule. A reader may therefore
+miss a link to a restricted page, and never sees the title of one they cannot open.
+
+The block is a navigation aid: it is left out of print and of a PDF export. Its two
+headings are in English.
+
+## Bibliography
+
+```yaml
+# .mdbook/config.yml
+bibliography: references.bib
+```
+
+```markdown
+REST was first described in a thesis [@fielding2000]. Several sources agree
+[@bender2013; @rfc9110, sec. 9].
+```
+
+Each page numbers its citations in order of first use and ends with a **References**
+list holding only the works it cites; a citation links to its entry. A page that already
+has a **References** heading gets the list under it. The list is plain HTML in the page
+body, so it is searchable, prints, and is part of a PDF export.
+
+- One file per site, read from the project root or `.mdbook/`. A missing file fails the build.
+- `[@key, p. 12]` adds a locator; `;` separates several works in one bracket.
+- A key the file does not have is left on the page as written and listed in the build
+  output, so a typo is visible in both places.
+- One style: numeric citations, author–year–title entries, with the DOI or URL as a link.
+  `{ file: references.bib, title: Kirjandus }` renames the heading.
 
 ## Presentation mode
 

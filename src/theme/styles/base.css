@@ -691,3 +691,94 @@ a.mdbook-crumb:hover {
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* Linked from + link graph (see src/theme/links.mjs). Reuses the Related card. */
+.mdbook-links .mdbook-related-list + .mdbook-graph {
+  margin-top: 16px;
+}
+.mdbook-graph > summary {
+  cursor: pointer;
+}
+.mdbook-graph-svg {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+  margin: 8px auto 0;
+}
+.mdbook-graph-edge {
+  stroke: var(--vp-c-divider);
+  stroke-width: 1;
+}
+.mdbook-graph-edge.is-own {
+  stroke: var(--vp-c-text-3);
+  stroke-width: 1.5;
+}
+.mdbook-graph-node circle {
+  fill: var(--vp-c-text-3);
+  stroke: var(--vp-c-bg-soft);
+  stroke-width: 2;
+}
+.mdbook-graph-node.is-self circle,
+.mdbook-graph-node.is-both circle {
+  fill: var(--vp-c-brand-1);
+}
+.mdbook-graph-node.is-out circle {
+  fill: var(--vp-c-brand-2);
+}
+.mdbook-graph-node text {
+  font-size: 12px;
+  fill: var(--vp-c-text-2);
+  /* A halo in the card colour keeps a label readable where an edge runs under it. */
+  paint-order: stroke;
+  stroke: var(--vp-c-bg-soft);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.mdbook-graph-node.is-self text {
+  font-weight: 600;
+  fill: var(--vp-c-text-1);
+}
+a.mdbook-graph-node:hover text {
+  fill: var(--vp-c-brand-1);
+  text-decoration: underline;
+}
+.mdbook-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--vp-c-text-3);
+}
+.mdbook-graph-legend .is-out::before,
+.mdbook-graph-legend .is-in::before,
+.mdbook-graph-legend .is-both::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--vp-c-text-3);
+}
+.mdbook-graph-legend .is-out::before {
+  background: var(--vp-c-brand-2);
+}
+.mdbook-graph-legend .is-both::before {
+  background: var(--vp-c-brand-1);
+}
+
+/* Citations and the per-page reference list (see src/ingest/bibliography.mjs). */
+.mdbook-cite {
+  white-space: nowrap;
+}
+.vp-doc ol.mdbook-references {
+  padding-left: 2em;
+  font-size: 0.93em;
+}
+.vp-doc ol.mdbook-references > li:target {
+  background: var(--vp-c-brand-soft);
+  border-radius: 4px;
+}

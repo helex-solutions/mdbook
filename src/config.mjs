@@ -102,6 +102,12 @@ export function loadConfig(projectRoot, overrides = {}) {
     // Site authentication (see docs/auth-design.md): OIDC gate + access rules,
     // resolved at build into acl.json and enforced by `mdbook serve`.
     auth: normalizeAuth(data.auth),
+    // Page-to-page links (src/ingest/link-index.mjs): `links: true` turns on both
+    // the "Linked from" list and the neighbourhood graph; an object picks one.
+    links: normalizeLinks(data.links),
+    // BibTeX file for `[@key]` citations (src/ingest/bibliography.mjs): a path, or
+    // `{ file, title }`. Resolved and read at build, where a missing file fails.
+    bibliography: data.bibliography || null,
     comments: data.comments || null, // e.g. { provider: giscus, repo, repoId, category, categoryId }
     footer: data.footer || null, // site footer: { message, copyright } (inline HTML allowed)
     locales: data.locales || null, // resolved from content when null
@@ -301,4 +307,12 @@ export function resolveBase({ explicit, projectRoot }) {
     return normalizeBase(name)
   }
   return '/'
+}
+
+// `links: true | false | { backlinks, graph }` -> { backlinks, graph } or null.
+export function normalizeLinks(v) {
+  if (!v) return null
+  const o = v === true ? {} : v
+  const links = { backlinks: o.backlinks ?? true, graph: o.graph ?? true }
+  return links.backlinks || links.graph ? links : null
 }
