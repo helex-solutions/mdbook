@@ -150,7 +150,14 @@ The build stays static-host-compatible; auth adds metadata, it does not change p
 
 ### Leak model (v1)
 
-Content, assets and search: never leak — enforced per request. Search additionally never
+Content, assets and search: never leak — enforced per request. A page's text is also in
+its JavaScript chunk under `/assets/` (`staff_marking-guide.md.<hash>.js` and its
+`.lean.js` twin), which client-side navigation fetches; `mdbook build` adds each protected
+page's chunks to `acl.json` at the page's own access. Until v1.14 they were not, and any
+reader the site default let in could fetch a gated page's text by its chunk name. A site
+built with an older version must be rebuilt. The chunk *names* of all pages are in
+`hashmap.json` and in every page's HTML, so the paths of protected pages are visible, as
+their titles already are. Search additionally never
 carries text a reader of the index chunk could not open directly. Sidebar/nav **titles** of
 protected pages are baked into the JS bundle and hidden client-side per session — a known,
 accepted v1 leak (documented to users). Follow-ups that remove it: per-session menu delivery,
