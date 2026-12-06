@@ -1219,8 +1219,8 @@ $$
 
 `$…$` is a formula in the line; `$$…$$` on lines of its own is a displayed one. Formulas
 are typeset with KaTeX **while the site is built**: the page carries finished HTML with
-MathML beside it, and nothing is computed in the reader's browser. Printing and the PDF
-export of a page with formulas have not been tried yet.
+MathML beside it, and nothing is computed in the reader's browser. A formula prints,
+and is in the [PDF export](#pdf-export), as it looks on the page.
 
 - A dollar sign starts a formula only when it hugs its content: `$x$` is a formula,
   "from $5 to $10" is not. Write `\$` where a dollar sign would otherwise pair up.
