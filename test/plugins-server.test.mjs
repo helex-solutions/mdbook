@@ -153,7 +153,7 @@ const post = (base, p, body, headers = {}) =>
 
 before(async () => {
   const dist = tmp('dist')
-  for (const f of ['index.html', 'guide.html', 'staff/plan.html', 'lessons/index.html']) {
+  for (const f of ['index.html', 'guide.html', 'staff/plan.html', 'staff/index.html', 'lessons/index.html', 'board/index.html']) {
     fs.mkdirSync(path.dirname(path.join(dist, f)), { recursive: true })
     fs.writeFileSync(path.join(dist, f), '<h1>page</h1>')
   }
@@ -164,7 +164,8 @@ before(async () => {
     feedback: { viewers: ['teacher'] }
   })
   const auth = { access: 'authenticated', trustProxy: TRUST }
-  const acl = { default: 'authenticated', rules: [{ path: 'staff/**', access: ['teacher'] }], pages: {}, assets: [] }
+  // `board/` is gated by a page entry, keyed with the slash as the build writes a folder's index.
+  const acl = { default: 'authenticated', rules: [{ path: 'staff/**', access: ['teacher'] }], pages: { '/board/': ['teacher'] }, assets: [] }
   const plugins = await serveHandlers(await loadPlugins(enabled), { dataDir, auth: true })
   server = http.createServer(createHandler({ dist, quiet: true, plugins, auth, acl }))
   url = await listen(server)
@@ -207,6 +208,13 @@ test('http: a gated page gives a reader without the role nothing — not even th
   }
   assert.equal((await post(url, 'comments/add', { page: '/staff/plan', text: 'x' }, as('ann'))).status, 404)
   assert.equal((await post(url, 'feedback/vote', { page: '/staff/plan', vote: 'yes' }, as('ann'))).status, 404)
+  // A gated section's index page, under every spelling of its address.
+  for (const page of ['/staff', '/staff/', '/staff/index.html', '/board', '/board/', '/board/index.html']) {
+    for (const p of ['comments/list', 'feedback/state']) {
+      assert.equal((await get(url, `${p}?page=${page}`, as('ann'))).status, 404, `${p} ${page}`)
+      assert.equal((await get(url, `${p}?page=${page}`, as('tea', 'teacher'))).status, 200, `${p} ${page} (teacher)`)
+    }
+  }
   // Not a page of the site: a missing one, an asset, a path that climbs out.
   for (const page of ['/nope', '/logo.png', '/../guide', 'guide', '']) {
     assert.equal((await get(url, `comments/list?page=${encodeURIComponent(page)}`, as('ann'))).status, 404, page)

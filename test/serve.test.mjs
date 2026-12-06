@@ -628,3 +628,36 @@ test('login return target falls back to the site base, not the server root', () 
   // Root-hosted sites are unchanged.
   assert.equal(safeReturnTo(null), '/')
 })
+
+// A folder's index page answers at `/folder` as well as `/folder/`. The access
+// rules know it only with the slash, so the shorter address used to be served
+// to a reader the section was closed to.
+test('a gated folder index is refused under every address it answers to', async () => {
+  const dist = makeDist()
+  fs.writeFileSync(path.join(dist, 'internal/index.html'), '<h1>section home</h1>')
+  fs.mkdirSync(path.join(dist, 'board'))
+  fs.writeFileSync(path.join(dist, 'board/index.html'), '<h1>board</h1>')
+  fs.mkdirSync(path.join(dist, 'guide'))
+  fs.writeFileSync(path.join(dist, 'guide/index.html'), '<h1>guide</h1>')
+  const acl = { ...ACL, pages: { ...ACL.pages, '/board/': ['editor'] } }
+  const auth = {
+    access: 'public',
+    trustProxy: { userHeader: 'X-Auth-Request-User', rolesHeader: 'X-Auth-Request-Groups' },
+    session: { maxAge: 3600 }
+  }
+  const { server, port } = await serve(createHandler({ dist, acl, auth, quiet: true }))
+  const reader = { 'X-Auth-Request-User': 'ann', 'X-Auth-Request-Groups': 'reader' }
+  const editor = { 'X-Auth-Request-User': 'ed', 'X-Auth-Request-Groups': 'editor' }
+  try {
+    for (const p of ['/internal', '/internal/', '/internal/index.html', '/internal/index', '/board', '/board/', '/board/index.html']) {
+      assert.equal((await get(port, p, reader)).status, 403, `${p} as a reader without the role`)
+      assert.equal((await get(port, p)).status, 302, `${p} anonymously`)
+      assert.equal((await get(port, p, editor)).status, 200, `${p} as an editor`)
+    }
+    // An open folder is still open under both addresses.
+    assert.equal((await get(port, '/guide')).status, 200)
+    assert.equal((await get(port, '/guide/')).status, 200)
+  } finally {
+    server.close()
+  }
+})

@@ -222,6 +222,20 @@ function resolveFile(dist, route) {
   return null
 }
 
+// Every address under which the access rules know the page a route resolves to.
+// A folder's index page answers at `/folder` as well as `/folder/`, but a rule
+// such as `folder/**` (and the manifest's own key for the page) matches only
+// the form with the slash. Access is therefore checked for both, or the shorter
+// address would hand a gated section's landing page to anyone signed in.
+export function accessRoutes(dist, route) {
+  if (route === '/' || route.endsWith('/') || path.extname(route)) return [route]
+  const file = resolveFile(dist, route)
+  if (file && path.basename(file) === 'index.html' && path.resolve(file) === path.resolve(dist, '.' + route, 'index.html')) {
+    return [route, route + '/']
+  }
+  return [route]
+}
+
 export const PLUGIN_PREFIX = '/_plugin/'
 const PLUGIN_BODY_LIMIT = 1024 * 1024
 
@@ -549,9 +563,9 @@ export function createHandler({ dist, base = '/', acl = null, auth = null, codec
       if (!r.startsWith('/') || r.length > 512 || r.includes('\\') || r.includes('\0') || /(^|\/)\.\.?(\/|$)/.test(r)) return null
       r = r.replace(/\.html$/i, '').replace(/\/index$/, '/')
       if (r.length > 1) r = r.replace(/\/+$/, '')
-      const file = resolveFile(dist, r) || resolveFile(dist, r + '/')
+      const file = resolveFile(dist, r)
       if (!file || !file.endsWith('.html')) return null
-      if (auth && !isAllowed(requirementFor(acl, r), session)) return null
+      if (auth && !accessRoutes(dist, r).every((x) => isAllowed(requirementFor(acl, x), session))) return null
       return r
     }
     try {
@@ -593,7 +607,9 @@ export function createHandler({ dist, base = '/', acl = null, auth = null, codec
         return await handlePdf(req, res, route, url, session)
       }
 
-      const requirement = auth ? requirementFor(acl, route) : 'public'
+      // The strictest requirement among the addresses this page answers to.
+      const requirements = auth ? accessRoutes(dist, route).map((r) => requirementFor(acl, r)) : ['public']
+      const requirement = requirements.find((r) => !isAllowed(r, session)) ?? requirements[0]
       if (!isAllowed(requirement, session)) {
         if (!session) {
           // Anonymous: browsers are sent to sign in; API-style callers get 401.
