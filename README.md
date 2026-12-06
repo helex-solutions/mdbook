@@ -115,7 +115,7 @@ in [Authentication](#authentication).
        steps:
          - uses: actions/checkout@v7
          - id: mdbook
-           uses: helex-solutions/mdbook@v1.10.1  # pin to a release tag (see Versioning)
+           uses: helex-solutions/mdbook@v1.11.0  # pin to a release tag (see Versioning)
            with: { project: . }
          - uses: actions/configure-pages@v6
          - uses: actions/upload-pages-artifact@v5
@@ -141,7 +141,7 @@ in [Authentication](#authentication).
 
 ### Versioning
 
-Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.10.1`) so your site builds are
+Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.11.0`) so your site builds are
 deterministic — `main` can move without silently redeploying your site. See the
 [releases](https://github.com/helex-solutions/mdbook/releases). Use `@main` only if you want the
 latest, unreleased changes.
@@ -161,6 +161,13 @@ exhaust the serving process. A site whose own book is bigger than that and which
 the slow path should raise `pdf.maxPages` and `pdf.maxBytes`, or set either to `0`; see
 [How big an export may be](#how-big-an-export-may-be).
 
+`v1.11.0` adds three things, each of which does not exist for a site until its config names it:
+`links:` (a "Linked from" list and a link graph under each page), `bibliography:` (`[@key]`
+citations against a BibTeX file) and `plugins:` (bundled optional features, all off by default —
+the first is `http-run`, a request in a code block that the reader can run). It also fixes
+`npx github:helex-solutions/mdbook`, which failed to resolve its own dependencies in `v1.10.1`,
+and from this version on pushing a release tag publishes the Docker image by itself.
+
 `comments.mapping` must read `owliki` if it carried the retired name. Both spellings resolved to
 the same discussion term — the page code — so changing the word keeps every existing thread; a
 config left alone stops threading by page code instead of silently threading by something else.
@@ -179,17 +186,17 @@ nothing at all.
 **To publish a new mdbook version:**
 
 ```bash
-git tag -a v1.10.2 -m "…" && git push origin v1.10.2   # patch; v1.11.0 for features
+git tag -a v1.11.1 -m "…" && git push origin v1.11.1   # patch; v1.12.0 for features
 ```
 
-Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.10.2`, and
+Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.11.1`, and
 `:latest` as well because that is a plain release number. A pre-release (`v2.0.0-rc1`) publishes
 its own tag and leaves `:latest` alone, so nobody gets a release candidate from an untagged pull.
 The *Docker image* workflow is still dispatchable by hand for a one-off build from a branch.
 
 Two things the tag push cannot do for you:
 
-- **Check the tag is on `main` before pushing it** — `git merge-base --is-ancestor v1.10.2 origin/main`.
+- **Check the tag is on `main` before pushing it** — `git merge-base --is-ancestor v1.11.1 origin/main`.
   A tag on a commit that a force-push has since orphaned still builds, and produces an image of a
   tree the repository no longer has. That has happened.
 - **Make a brand-new package public.** The first publish of a repository's image creates a
@@ -197,7 +204,7 @@ Two things the tag push cannot do for you:
   `unauthorized` rather than "not found" — which reads like a broken login. Flip it once, in the
   package's settings, and every later publish inherits it.
 
-Then bump `@v1.10.1` → `@v1.10.2` in each consumer's `.github/workflows/mdbook.yml` and push —
+Then bump `@v1.11.0` → `@v1.11.1` in each consumer's `.github/workflows/mdbook.yml` and push —
 a deliberate step, so upgrades are reviewed rather than automatic.
 
 ## Local preview
