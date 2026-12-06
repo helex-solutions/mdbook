@@ -188,10 +188,18 @@ export function toModel(q, extra = {}, warn = () => {}) {
       const unknown = s.linkIds.filter((id) => !index.has(id))
       if (unknown.length) warn(`score "${s.id}": it sums ${unknown.map((u) => `"${u}"`).join(', ')}, which the questionnaire does not have`)
       // The range the answers can reach, where the author gave none.
-      const bounds = s.linkIds.map((id) => (index.get(id)?.options || []).map((o) => o.weight).filter((w) => w !== undefined))
-      if (bounds.length && bounds.every((b) => b.length)) {
-        s.min = round(bounds.reduce((a, b) => a + Math.min(...b), 0) * s.factor)
-        s.max = round(bounds.reduce((a, b) => a + Math.max(...b), 0) * s.factor)
+      const bounds = s.linkIds.map((id) => {
+        const item = index.get(id)
+        const w = (item?.options || []).map((o) => o.weight).filter((x) => x !== undefined)
+        if (!w.length) return null
+        // Several answers of a repeating choice add up.
+        const plus = w.filter((x) => x > 0).reduce((a, b) => a + b, 0)
+        const minus = w.filter((x) => x < 0).reduce((a, b) => a + b, 0)
+        return item.repeats ? [Math.min(minus, Math.min(...w)), Math.max(plus, Math.max(...w))] : [Math.min(...w), Math.max(...w)]
+      })
+      if (bounds.length && bounds.every(Boolean)) {
+        s.min = round(bounds.reduce((a, b) => a + b[0], 0) * s.factor)
+        s.max = round(bounds.reduce((a, b) => a + b[1], 0) * s.factor)
       }
     }
     if (number(m.min) !== undefined) s.min = m.min

@@ -291,7 +291,8 @@ textarea.mdbook-qn-input {
   font-size: 13px;
 }
 
-/* On paper: the blank form with boxes to tick and lines to write on. */
+/* On paper: the blank form with boxes to tick and lines to write on — without
+   the score of whatever was ticked on screen. */
 @media print {
   .mdbook-qn-card {
     break-inside: auto;
@@ -303,7 +304,7 @@ textarea.mdbook-qn-input {
   .mdbook-qn-actions,
   .mdbook-qn-result,
   .mdbook-qn-responses,
-  .mdbook-qn-scores .mdbook-qn-note {
+  .mdbook-qn-scores {
     display: none !important;
   }
   .mdbook-qn [hidden][data-item] {

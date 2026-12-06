@@ -44,6 +44,23 @@ test('strip: a graded quiz that cannot be read is removed, never left with its k
   assert.match(warnings[0], /needs at least two answers/)
 })
 
+test('page: a graded quiz the build could not reach — in a list or a quote — is not drawn, by quiz or as code', async () => {
+  const { default: quiz } = await import('../plugins/quiz/index.mjs')
+  const md = new MarkdownIt({ html: true })
+  quiz.markdown(md, { options: {} })
+  grading.markdown(md, { options: {} })
+  for (const text of ['1.  item\n\n    ```quiz graded\n    ? Q\n    + right\n    - wrong\n    ```\n', '> ```quiz graded\n> ? Q\n> + right\n> - wrong\n> ```\n', '1. one\n\n   - two\n\n     ~~~quiz graded title="x"\n     ? Q\n     + right\n     - wrong\n     ~~~\n']) {
+    const warnings = []
+    const staged = grading.content(text, { page: { dest: 'p.md' }, keep: () => assert.fail('nothing kept'), warn: (m) => warnings.push(m) })
+    assert.match(warnings[0], /inside a list or a quote/, text)
+    const html = md.render(staged)
+    assert.match(html, /mdbook-graded-broken/, text)
+    assert.ok(!html.includes('data-quiz') && !html.includes('right'), text)
+  }
+  // A plain quiz in a list is still the quiz plugin's.
+  assert.match(md.render('- item\n\n  ```quiz\n  ? Q\n  + right\n  - wrong\n  ```\n'), /data-quiz/)
+})
+
 test('page: the form has no key and starts closed; a ```grades block is a placeholder', () => {
   const md = new MarkdownIt({ html: true })
   grading.markdown(md, { options: {} })
@@ -177,6 +194,12 @@ test('http: a reader sees their own results, a teacher everyone\'s; a graded que
   const csv = await get('book.csv', as('tea', 'teacher'))
   assert.match(csv.headers.get('content-type'), /text\/csv/)
   assert.equal((await csv.text()).trim().split('\r\n').length, 4)
+})
+
+test('http: when a graded questionnaire\'s response is removed, its score leaves the results', async () => {
+  await events.emit('score-removed', { source: 'questionnaire', page: '/lesson', id: 'survey', sub: 'ann' })
+  const rows = (await (await get('book', as('tea', 'teacher'))).json()).rows
+  assert.deepEqual(rows.map((r) => `${r.name}:${r.id}`), ['ann:week-1', 'ben:week-1'])
 })
 
 test('http: a quiz on a gated page does not exist for a reader without the role, and its results stay with those who may open it', async () => {

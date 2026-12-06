@@ -44,6 +44,8 @@ import { parseQuiz, keyOf as answerKey, isRight } from '../quiz/quiz.mjs'
 export const QUIZ_INFO = /^quiz\b/i
 export const GRADED_INFO = /^graded-quiz\b/i
 export const GRADES_INFO = /^grades\b/i
+// A graded quiz fence that is indented or quoted, which `strip` does not reach.
+const NESTED = /^(?: {4,}|\t| {0,3}(?:>|[-*+] |\d+[.)] )[ \t>]*)(```|~~~)\s*quiz\b.*\bgraded\b/im
 
 export const LABELS = {
   check: 'Check',
@@ -64,7 +66,8 @@ export const LABELS = {
   attempts: 'Attempts',
   date: 'Date',
   csv: 'Download CSV',
-  gradesOffline: 'Results are shown on the course server.'
+  gradesOffline: 'Results are shown on the course server.',
+  misplaced: 'A graded quiz must start at the left margin of the page, not inside a list or a quote. It is not shown.'
 }
 
 export function labelsOf(options = {}) {
@@ -229,9 +232,11 @@ export default {
   name: 'grading',
 
   content(text, ctx) {
-    if (!/^ {0,3}(```|~~~)\s*quiz\b.*\bgraded\b/im.test(text)) return text
+    if (!/(```|~~~)\s*quiz\b.*\bgraded\b/i.test(text)) return text
     const link = linkFromDest(ctx.page.dest)
-    return strip(text, (id, secret) => ctx.keep(keyFor(link, id), secret), (m) => ctx.warn(`grading: ${m}`))
+    const out = strip(text, (id, secret) => ctx.keep(keyFor(link, id), secret), (m) => ctx.warn(`grading: ${m}`))
+    if (findGraded(out).length || NESTED.test(out)) ctx.warn('grading: a graded quiz inside a list or a quote is not shown; start it at the left margin')
+    return out
   },
 
   markdown(md, ctx = {}) {
@@ -243,6 +248,12 @@ export default {
       const info = token.info || ''
       if (GRADES_INFO.test(info)) {
         return `<div class="mdbook-grades" v-pre data-labels="${esc(encodeURIComponent(JSON.stringify(labels)))}"><p class="mdbook-grades-note">${esc(labels.gradesOffline)}</p></div>`
+      }
+      // A graded quiz the build did not take the key out of — one inside a list
+      // or a quote, which staging does not reach. It is not drawn at all: left
+      // to the quiz plugin or to a code block, it would show its answers.
+      if (QUIZ_INFO.test(info) && attrsOf(info, QUIZ_INFO).graded === true) {
+        return `<div class="mdbook-graded-broken custom-block danger"><p class="custom-block-title">quiz graded</p><p>${esc(labels.misplaced)}</p></div>`
       }
       if (!GRADED_INFO.test(info)) return fence(tokens, idx, opts, env, self)
       let quiz
@@ -296,6 +307,18 @@ export default {
     events.on('score', async (s) => {
       if (!s?.sub || typeof s.value !== 'number') return
       await store.update(s.page, (doc) => record(doc, { id: s.id, source: s.source, title: s.title, max: s.max, sub: s.sub, name: s.name, value: s.value, at: s.at, replace: true }).doc)
+    })
+    // The response was deleted, or removed by age: its score goes with it.
+    events.on('score-removed', async (s) => {
+      if (!s?.sub) return
+      await store.update(s.page, (doc) => {
+        const item = doc?.items?.[s.id]
+        if (!item?.results?.[s.sub]) return undefined
+        const { [s.sub]: gone, ...rest } = item.results
+        const items = { ...doc.items, [s.id]: { ...item, results: rest } }
+        if (!Object.keys(rest).length) delete items[s.id]
+        return Object.keys(items).length ? { items } : null
+      })
     })
     const rowsFor = async (canRead, only = null) => {
       const rows = []

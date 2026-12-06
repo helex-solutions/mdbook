@@ -71,6 +71,7 @@ export const LABELS = {
   noticeViewers: 'They can be read by: {roles}.',
   noticeForward: 'A copy is sent to {target}.',
   noticeForwardNamed: 'A copy with your name is sent to {target}.',
+  noticeGraded: 'Your score is added to the course results.',
   noticeSignIn: 'You are not signed in: nothing is stored, and your answers stay in this browser.',
   submitted: 'You submitted this on {date}. Submitting again replaces it.',
   stored: 'Stored.',
@@ -386,10 +387,19 @@ export default {
       const entry = key && Object.hasOwn(kept, key) ? kept[key] : null
       return entry ? { key, route, entry } : null
     }
+    // A graded block's score is in the gradebook; when the response goes, so does it.
+    const forget = async (key, subs) => {
+      if (!kept[key]?.graded) return
+      const cut = key.lastIndexOf('#')
+      for (const sub of subs) await events.emit('score-removed', { source: 'questionnaire', page: key.slice(0, cut), id: key.slice(cut + 1), sub })
+    }
     const fresh = async (key) => {
       const doc = await store.get(key)
       const next = prune(doc, days)
-      if (next !== doc) await store.update(key, (d) => prune(d, days) ?? null)
+      if (next !== doc) {
+        await store.update(key, (d) => prune(d, days) ?? null)
+        await forget(key, Object.keys(doc?.responses || {}).filter((sub) => !next?.responses?.[sub]))
+      }
       return next
     }
     const withSubject = (r) => ({ ...r.response, subject: { display: r.name } })
@@ -404,6 +414,7 @@ export default {
           signedIn: Boolean(session?.sub),
           viewers,
           forward: fhir ? { label: fhir.label, identify: fhir.identify } : null,
+          ...(at.entry.graded ? { graded: true } : {}),
           mine: mine ? { at: mine.at, lang: mine.lang, answers: mine.answers, forward: mine.forward?.status || null } : null,
           ...(viewer ? { count: Object.keys(doc?.responses || {}).length } : {})
         })
@@ -434,6 +445,7 @@ export default {
           const { [session.sub]: gone, ...rest } = doc.responses
           return Object.keys(rest).length ? { ...doc, responses: rest } : null
         })
+        await forget(at.key, [session.sub])
         return json(200, { deleted: true })
       }
       if (!allow(session.sub)) return json(429, { error: 'too many submissions; try again later' })

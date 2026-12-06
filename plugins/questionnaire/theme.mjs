@@ -189,6 +189,7 @@ function setup(root, data, base) {
     else {
       lines.push(labels.noticeStored)
       if (s.viewers?.length) lines.push(fill(labels.noticeViewers, { roles: s.viewers.join(', ') }))
+      if (s.graded) lines.push(labels.noticeGraded)
       if (s.forward) lines.push(fill(s.forward.identify ? labels.noticeForwardNamed : labels.noticeForward, { target: s.forward.label }))
     }
     const parts = [el('span', null, lines.join(' '))]

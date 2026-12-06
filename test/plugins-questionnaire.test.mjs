@@ -151,6 +151,12 @@ test('engine: a quiz exported as a Questionnaire is drawn and scored', () => {
   assert.deepEqual(warnings, [])
   assert.deepEqual([m.scores[0].min, m.scores[0].max], [0, 2])
   assert.equal(computeScores(m, { q1: 0, q2: 1 })[0].value, 2)
+  // A question with several right answers: its weights add up, and so does the range.
+  const many = toModel(toQuestionnaire(parseQuiz('? Pick two\n+ a\n+ b\n- c\n? One\n+ x\n- y\n')))
+  assert.deepEqual([many.scores[0].min, many.scores[0].max], [0, 3])
+  const r = computeScores(many, { q1: [0, 1], q2: 0 })[0]
+  assert.deepEqual([r.value, r.valid], [3, true])
+  assert.equal(buildResponse(many, { q1: [0, 1], q2: 0 }).item.at(-1).answer[0].valueDecimal, 3)
 })
 
 // ------------------------------------------------------------------- block ---
@@ -250,6 +256,7 @@ const get = (p, headers = {}) => fetch(`${url}/_plugin/questionnaire/${p}`, { he
 const post = (p, body, headers = {}) =>
   fetch(`${url}/_plugin/questionnaire/${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: url, ...headers }, body: JSON.stringify(body) })
 const scored = []
+const removed = []
 
 before(async () => {
   fhirServer = http.createServer(async (req, res) => {
@@ -271,7 +278,7 @@ before(async () => {
   const enabled = resolvePlugins({ questionnaire: { viewers: ['teacher'], fhir: { url: `${fhirUrl}/fhir/`, tokenEnv: 'MDBOOK_TEST_FHIR_TOKEN', label: 'the course server' } } })
   const loaded = await loadPlugins(enabled)
   // A second plugin listening, as `grading` does.
-  loaded.push({ name: 'listener', options: {}, plugin: { serve: ({ events }) => (events.on('score', (s) => scored.push(s)), null) } })
+  loaded.push({ name: 'listener', options: {}, plugin: { serve: ({ events }) => (events.on('score', (s) => scored.push(s)), events.on('score-removed', (s) => removed.push(s)), null) } })
   const plugins = await serveHandlers(loaded, { dataDir, auth: true, dist })
   const auth = { access: 'authenticated', trustProxy: TRUST }
   const acl = { default: 'authenticated', rules: [{ path: 'staff/**', access: ['teacher'] }], pages: {}, assets: [] }
@@ -294,7 +301,7 @@ test('http: state says, before anything is sent, what will happen to the answers
   assert.equal((await get('state?page=/survey&id=nope', as('ann'))).status, 404)
   assert.equal((await get('state?page=/nowhere&id=demo', as('ann'))).status, 404)
   const s = await (await get('state?page=/survey&id=demo', as('ann'))).json()
-  assert.deepEqual(s, { signedIn: true, viewers: ['teacher'], forward: { label: 'the course server', identify: false }, mine: null })
+  assert.deepEqual(s, { signedIn: true, viewers: ['teacher'], forward: { label: 'the course server', identify: false }, graded: true, mine: null })
 })
 
 test('http: a submission is checked, scored and built on the server; what the browser claims is ignored', async () => {
@@ -343,7 +350,9 @@ test('http: one response per reader; the reader gets it back and may delete it; 
   assert.deepEqual(all.map((r) => r.name).sort(), ['ann', 'ben'])
   assert.deepEqual(all.find((r) => r.name === 'ann').response.subject, { display: 'ann' })
   assert.equal((await (await get('state?page=/survey&id=demo', as('tea', 'teacher'))).json()).count, 2)
+  const before = removed.length
   assert.equal((await post('delete', { page: '/survey', id: 'demo' }, as('ann'))).status, 200)
+  assert.deepEqual(removed.slice(before), [{ source: 'questionnaire', page: '/survey', id: 'demo', sub: 'ann' }], 'a graded block tells the gradebook')
   assert.equal((await (await get('state?page=/survey&id=demo', as('ann'))).json()).mine, null)
   assert.equal((await (await get('responses?page=/survey&id=demo', as('tea', 'teacher'))).json()).responses.length, 1)
   // One document per questionnaire, in the plugin's own folder.

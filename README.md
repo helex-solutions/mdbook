@@ -1362,7 +1362,8 @@ Not built: notifications by e-mail. The inbox is the only signal that something 
 
 `src` names a FHIR `Questionnaire` (JSON, R4 or R5) kept beside the page; without `src`
 the block's own content is the Questionnaire. The form is written into the page when the
-site is built — it reads without script, prints as a blank form, and is found by search.
+site is built — it reads without script and prints as a blank form. Its text is not in
+the site search.
 In the browser:
 
 - the **score** follows the answers, and is shown as valid only once every question it
@@ -1435,6 +1436,8 @@ plugins:
   within eight seconds, the reader is told it was stored but not sent; the failure is in
   the server log, and there is no retry.
 - `store: false` keeps the static behaviour even under `mdbook serve`.
+- In a page copied in with `![[Page]]`, `src` is read from beside the page that copies
+  it. Keep the Questionnaire beside both, or write it into the block.
 - These may be answers about health. Decide who is in `viewers`, set `retentionDays`,
   and tell readers what the form is for; see [Where plugins keep data](#where-plugins-keep-data).
 - `labels:` sets every text shown; see `LABELS` in `plugins/questionnaire/index.mjs`.
@@ -1483,12 +1486,17 @@ quiz on a page they may not open are not listed.
 
 A [`questionnaire`](#questionnaire--a-fhir-questionnaire-as-a-form) block marked `graded`
 is recorded here as well, with its first score; its newest response is the one that counts.
+The reader is told so above **Submit**. When the response is deleted by the reader, or
+removed by `retentionDays`, its score leaves the results too.
 
 - It needs `mdbook serve` with `auth:`. On a static host and under `mdbook dev` a graded
   quiz shows its questions and says it cannot be checked there.
 - **Build a site with graded quizzes only for `mdbook serve`.** The key is kept in the
   built site's `_private/` folder, which `mdbook serve` refuses to serve; a plain static
   host would hand it out like any other file.
+- A graded quiz starts at the left margin of the page. One inside a block quote or
+  indented under a list item is not shown, and the build says so: its key could not be
+  taken out.
 - Without the `grading` plugin, a block marked `graded` is an ordinary self-check quiz,
   with its key in the page.
 - With `attempts: 0` and `show: questions`, a patient reader can find the key by trying.
