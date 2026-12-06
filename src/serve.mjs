@@ -9,8 +9,9 @@
 //     Safe only when nothing reaches this process except through that gateway.
 //
 // Without an `auth:` config this is a plain static server.
-import { loadPlugins, serveHandlers, PRIVATE_DIR } from './plugins.mjs'
+import { loadPlugins, serveHandlers, placeSitePlugins, PRIVATE_DIR } from './plugins.mjs'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import crypto from 'node:crypto'
@@ -712,7 +713,12 @@ export async function serveSite(projectRoot, overrides = {}) {
   if (cfg.pdf) {
     log(`pdf: export via ${pc.dim(cfg.pdf.server)} (theme ${cfg.pdf.theme}, scope [${cfg.pdf.scope.join(', ')}])`)
   }
-  const plugins = await serveHandlers(await loadPlugins(cfg.plugins), {
+  // A site's own plugins run from a copy that can reach mdbook's dependencies;
+  // the project folder may be read-only, so the copy goes to the temp folder.
+  const placed = cfg.plugins.some((p) => p.local)
+    ? placeSitePlugins(cfg.plugins, fs.mkdtempSync(path.join(os.tmpdir(), 'mdbook-plugins-')))
+    : cfg.plugins
+  const plugins = await serveHandlers(await loadPlugins(placed), {
     base: cfg.site.base,
     log,
     dataDir: cfg.data,

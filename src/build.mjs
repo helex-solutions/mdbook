@@ -35,7 +35,8 @@ import {
 } from './auth/acl.mjs'
 import { normalizeAccess } from './auth/config.mjs'
 import { buildPdfManifest } from './pdf/manifest.mjs'
-import { loadPlugins, configSource, themeSource, PRIVATE_DIR } from './plugins.mjs'
+import { loadPlugins, configSource, themeSource, placeSitePlugins, PRIVATE_DIR } from './plugins.mjs'
+import { addPluginPages } from './plugin-pages.mjs'
 import { pdfBundle } from './pdf/config.mjs'
 import { fetchThemes } from './pdf/client.mjs'
 
@@ -201,6 +202,44 @@ export function writePluginPrivate(out, kept = {}) {
   for (const n of names) fs.writeFileSync(path.join(dir, `${n}.json`), JSON.stringify(kept[n]))
 }
 
+// Every page as plugins see it: { dest, link, lang, mount, aliases, access, names }.
+// `access` is resolved as staging resolves it, so a plugin can keep a gated
+// page's title off a page a wider audience reads.
+export function pageDescriber(cfg) {
+  const aclOpts = cfg.auth ? { rules: cfg.auth.rules, siteDefault: cfg.auth.access } : null
+  const rawText = (f) => f.content ?? (f.src?.endsWith('.md') ? fs.readFileSync(f.src, 'utf8') : '')
+  const accessOfFile = (f, text = rawText(f)) =>
+    aclOpts
+      ? resolveAccess(f.dest, { pageAccess: normalizeAccess(f.access) || readAccessFrontmatter(text), ...aclOpts })
+      : 'public'
+  const describe = (files) =>
+    files
+      .filter((f) => f.dest?.endsWith('.md') && !f.redirect && !f.pdf)
+      .map((f) => {
+        const text = rawText(f)
+        const body = text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
+        const h1 = body.match(/^#\s+(.+?)\s*(?:\{[^}]*\})?\s*$/m)?.[1]
+        const stem = path.posix.basename(f.dest, '.md')
+        return {
+          dest: f.dest,
+          link: linkOf(f.dest),
+          lang: f.lang || null,
+          mount: f.mount ?? null,
+          // Other names the page answers to, from `aliases:` in its frontmatter.
+          aliases: readAliases(text),
+          // Who may read it: 'public', 'authenticated' or a list of roles.
+          access: accessOfFile(f, text),
+          names: [
+            f.title,
+            h1?.replace(/[*_`]/g, ''),
+            stem === 'index' ? path.posix.basename(path.posix.dirname(f.dest)) : stem,
+            f.src ? path.basename(f.src, '.md') : null
+          ].filter((n) => n && !/^(index|readme|\.)$/i.test(n))
+        }
+      })
+  return { describe, accessOfFile }
+}
+
 // The JS chunks VitePress wrote for protected pages, as acl asset entries:
 // [{ prefix: '/assets/staff_marking-guide.md.BocxZyr6.js', access }], one for
 // the chunk and one for its `.lean.js` twin. VitePress names a page's chunk
@@ -297,34 +336,8 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
   const pluginPrivate = (cfg.pluginPrivate = {})
   const rawText = (f) => f.content ?? (f.src?.endsWith('.md') ? fs.readFileSync(f.src, 'utf8') : '')
   let pluginPages = null
-  const describePages = () =>
-    model.contentFiles
-      .filter((f) => f.dest?.endsWith('.md') && !f.redirect && !f.pdf)
-      .map((f) => {
-        const body = rawText(f).replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')
-        const h1 = body.match(/^#\s+(.+?)\s*(?:\{[^}]*\})?\s*$/m)?.[1]
-        const stem = path.posix.basename(f.dest, '.md')
-        return {
-          dest: f.dest,
-          link: linkOf(f.dest),
-          lang: f.lang || null,
-          mount: f.mount ?? null,
-          // Other names the page answers to, from `aliases:` in its frontmatter.
-          aliases: readAliases(rawText(f)),
-          // Who may read it: 'public', 'authenticated' or a list of roles.
-          access: accessOfFile(f, rawText(f)),
-          names: [
-            f.title,
-            h1?.replace(/[*_`]/g, ''),
-            stem === 'index' ? path.posix.basename(path.posix.dirname(f.dest)) : stem,
-            f.src ? path.basename(f.src, '.md') : null
-          ].filter((n) => n && !/^(index|readme|\.)$/i.test(n))
-        }
-      })
-  const accessOfFile = (f, text) =>
-    aclOpts
-      ? resolveAccess(f.dest, { pageAccess: normalizeAccess(f.access) || readAccessFrontmatter(text), ...aclOpts })
-      : 'public'
+  const { describe, accessOfFile } = pageDescriber(cfg)
+  const describePages = () => describe(model.contentFiles)
   const fileByDest = new Map(model.contentFiles.map((f) => [f.dest, f]))
   const bodyOf = (dest) => {
     const f = fileByDest.get(dest)
@@ -507,9 +520,12 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
         }
       }
       // Images beside the page that it shows, copied as the page says where they are.
-      if (f.src) {
+      // A page a plugin added has no file of its own: its images are found as
+      // if it were at its path in the project.
+      const imageDir = f.src ? path.dirname(f.src) : f.plugin ? path.join(cfg.projectRoot, path.dirname(f.dest)) : null
+      if (imageDir) {
         text = copyPageImages(text, {
-          srcDir: path.dirname(f.src),
+          srcDir: imageDir,
           stagedDir: path.dirname(dest),
           root: cfg.projectRoot,
           staging,
@@ -709,6 +725,8 @@ async function prepare(projectRoot, overrides = {}) {
   const cfg = loadConfig(projectRoot, overrides)
   log(`project ${pc.dim(cfg.projectRoot)}`)
   log(`format ${pc.bold(cfg.source.format)}  skin ${pc.bold(cfg.theme.skin)}  base ${pc.bold(cfg.site.base)}`)
+  // A site's own plugins run from a copy that can reach mdbook's dependencies.
+  cfg.plugins = placeSitePlugins(cfg.plugins, path.join(path.dirname(cfg.build.staging), 'plugins'))
   const model = ingest(cfg)
   // Space-level metadata + generator config from the export fill config that wasn't set explicitly
   // (config.yml still wins; CI/CNAME URL detection still wins over the space's siteUrl).
@@ -728,7 +746,22 @@ async function prepare(projectRoot, overrides = {}) {
     )
   }
   if (cfg.pdf) await checkPdfService(cfg)
-  const staging = stageContent(cfg, model, openapiSpecs, await loadPlugins(cfg.plugins))
+  const plugins = await loadPlugins(cfg.plugins)
+  // Pages plugins add join the site's own before anything is staged, so every
+  // rule and every other plugin sees them as pages (src/plugin-pages.mjs).
+  const root = path.resolve(cfg.projectRoot) + path.sep
+  const added = await addPluginPages(model, plugins, {
+    base: cfg.site.base,
+    describe: pageDescriber(cfg).describe,
+    readFile: (rel) => {
+      const abs = path.resolve(cfg.projectRoot, String(rel).replace(/^\/+/, ''))
+      if (!abs.startsWith(root)) throw new Error(`${rel} is outside the project folder`)
+      return fs.readFileSync(abs, 'utf8')
+    },
+    warn: (msg) => log(pc.yellow(msg))
+  })
+  if (added.length) log(`plugins added ${pc.bold(added.length)} page(s)`)
+  const staging = stageContent(cfg, model, openapiSpecs, plugins)
   if (cfg.source.format === 'owliki' && cfg.txServer) {
     log(`expanding {{csc}}/{{vsc}} from ${pc.dim(cfg.txServer)}`)
     await expandConceptMatrices(staging, cfg.txServer)

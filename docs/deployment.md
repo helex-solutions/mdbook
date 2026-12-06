@@ -152,6 +152,97 @@ The GitHub Action can rsync the built site to the server after a build:
 
 A content-only update needs no restart: `serve` reads files per request.
 
+The Action syncs the built site only. A site with plugins of its own
+(`.mdbook/plugins/`) must also have that folder, beside `.mdbook/config.yml`, on the server:
+`mdbook serve` loads every plugin the config names and stops if one is missing.
+
+## Other forges: GitLab, Codeberg, Forgejo, Woodpecker
+
+The mdbook command and the image do not depend on GitHub; only the Action does. On any
+other CI, run the image as the job's container and call `mdbook` in the script. The image
+has Node and git, so a forge's own checkout step works inside it.
+
+When the site sets no base path or URL, `mdbook build` guesses them from the CI that runs
+it ([`src/forge.mjs`](../src/forge.mjs)):
+
+| CI | Base path | Site URL |
+|---|---|---|
+| GitHub Actions | `/<repo>/`, or `/` for `<owner>.github.io` | `https://<owner>.github.io/<repo>/` |
+| GitLab CI | the path of `CI_PAGES_URL` | `CI_PAGES_URL` |
+| Forgejo Actions or Woodpecker, on codeberg.org | `/<repo>/`, or `/` for a repo named `pages` | `https://<owner>.codeberg.page/<repo>/` |
+| Forgejo or Gitea on your own host | `/` | none: set `site.url` (and `site.base`) |
+
+The guess for GitLab and Codeberg comes with the release after v1.14.0 (written as
+`1.15.0` in the recipes below); with an older image, give the base path yourself
+(`--base /<repo>/`), or the site is built for `/`.
+
+A `CNAME` file wins over the guess, as before; `site.base`, `--base` and `MDBOOK_BASE`
+win over everything. Only the build step of these recipes has been run, in the image on a
+workstation with each CI's variables set by hand; none has been run on the forge itself yet.
+Forgejo runners set `GITHUB_ACTIONS` and `GITHUB_REPOSITORY` too, so
+GitHub is told apart by `GITHUB_SERVER_URL`.
+
+**GitLab Pages** (`.gitlab-ci.yml`). GitLab publishes the `public/` folder of a job named
+`pages`:
+
+```yaml
+pages:
+  image:
+    name: ghcr.io/helex-solutions/mdbook:1.15.0
+    entrypoint: [""]          # the image's own entrypoint starts the server
+  script:
+    - mdbook build --project . --out public
+  artifacts:
+    paths: [public]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+```
+
+The image runs as uid 10001. If the job fails writing `public/` or `.mdbook/.cache`, the
+runner's checkout is not writable by that user: run the job as root with
+`image: { …, docker: { user: root } }` on a runner that supports it.
+
+**Codeberg, Forgejo Actions** (`.forgejo/workflows/mdbook.yml`). The job runs in the
+image; publishing to Codeberg Pages means pushing the built site to the `pages` branch,
+with a token that may write to the repository:
+
+```yaml
+on: { push: { branches: [main] } }
+jobs:
+  site:
+    runs-on: docker
+    container: { image: ghcr.io/helex-solutions/mdbook:1.15.0, options: --user root }
+    steps:
+      - uses: actions/checkout@v4
+      - run: mdbook build --project . --out public
+      - run: |
+          cd public
+          git init -q -b pages && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "Publish site"
+          git push -f "https://ci:${{ secrets.PAGES_TOKEN }}@codeberg.org/${{ github.repository }}.git" pages
+```
+
+The Action itself (`uses: helex-solutions/mdbook@…`) may also run on Forgejo, which
+understands composite actions and `github.action_path`; a runner that cannot fetch
+`actions/setup-node` takes `setup-node: false` and brings Node in its image. This has not
+been tried on a live Forgejo instance.
+
+**Woodpecker** (`.woodpecker.yml`, e.g. on ci.codeberg.org):
+
+```yaml
+steps:
+  - name: site
+    image: ghcr.io/helex-solutions/mdbook:1.15.0
+    commands:
+      - mdbook build --project . --out public
+```
+
+Then publish `public/` as the forge expects (the `pages` branch on Codeberg).
+
+**A gated site** on any of them is built the same way and deployed with rsync to the
+server running `mdbook serve`, as in [Publishing from CI](#publishing-from-ci): only the
+Action has a deploy step built in, so on another CI the rsync is a step of its own.
+
 ## Reference deployments
 
 Two live installations, deliberately different shapes.

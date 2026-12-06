@@ -3,7 +3,8 @@
 //
 // `plugins/plugins.yml` lists every bundled plugin with its default (false).
 // A site's `.mdbook/config.yml` carries the same `plugins:` section to turn one
-// on — `name: true`, or `name: { …options }`.
+// on — `name: true`, or `name: { …options }`. A site may also keep plugins of
+// its own in `.mdbook/plugins/<name>/`, switched on the same way.
 //
 // A plugin is a folder with an `index.mjs` whose default export may define:
 //
@@ -14,6 +15,7 @@
 //                            mayInclude, keep } — `pages` is every page as
 //                            { dest, link, names, aliases, access, lang, mount }
 //   markdown(md, ctx)        build: add markdown-it rules
+//   pages(ctx)               build: add pages (see src/plugin-pages.mjs)
 //   theme: './theme.mjs'     browser: a module, relative to the folder, whose
 //                            default export is { slots?, onPage? }
 //   clientOptions(options)   build: the part of the options the browser may see
@@ -27,6 +29,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createRequire } from 'node:module'
 import yaml from 'js-yaml'
 import { createStore } from './plugin-store.mjs'
 
@@ -44,32 +47,110 @@ export function bundledPlugins(dir = PLUGINS_DIR) {
   return Object.fromEntries(Object.entries(data.plugins || {}).map(([k, v]) => [k, v === true]))
 }
 
+// A site's own plugins: folders under `.mdbook/plugins/` in the project, each
+// with an `index.mjs`. { name: dir }. A name is a plain slug, because it ends up
+// in a URL (/_plugin/<name>/), a file name and a data folder.
+export const SITE_PLUGINS_DIR = path.join('.mdbook', 'plugins')
+const PLUGIN_NAME = /^[a-z0-9][a-z0-9-]*$/
+
+export function sitePlugins(projectRoot) {
+  if (!projectRoot) return {}
+  const dir = path.join(projectRoot, SITE_PLUGINS_DIR)
+  if (!fs.existsSync(dir)) return {}
+  const found = {}
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (!e.isDirectory() || e.name.startsWith('.')) continue
+    if (!PLUGIN_NAME.test(e.name)) {
+      throw new Error(`plugins: "${SITE_PLUGINS_DIR}/${e.name}" — a plugin name is lower-case letters, digits and "-".`)
+    }
+    if (!fs.existsSync(path.join(dir, e.name, 'index.mjs'))) {
+      throw new Error(`plugins: "${SITE_PLUGINS_DIR}/${e.name}" has no index.mjs.`)
+    }
+    found[e.name] = path.join(dir, e.name)
+  }
+  return found
+}
+
 // The site's `plugins:` section + the defaults -> the plugins that are ON, as
-// plain data: [{ name, dir, options }]. Throws on a name mdbook does not ship.
-export function resolvePlugins(setting, dir = PLUGINS_DIR) {
+// plain data: [{ name, dir, options, local? }]. Bundled plugins run first, in
+// the order of plugins.yml; the site's own follow, in the order the section
+// names them. Throws on a name that is neither, and on a site plugin named like
+// a bundled one, switched on or not: the name would mean two things.
+export function resolvePlugins(setting, dir = PLUGINS_DIR, projectRoot = null) {
   const known = bundledPlugins(dir)
+  const local = sitePlugins(projectRoot)
+  for (const name of Object.keys(local)) {
+    if (name in known) {
+      throw new Error(`plugins: "${SITE_PLUGINS_DIR}/${name}" has the name of a plugin mdbook ships; rename the folder.`)
+    }
+  }
   if (setting != null && (typeof setting !== 'object' || Array.isArray(setting))) {
     throw new Error('plugins: expected a section of `name: true|false` entries, e.g. `plugins: { http-run: true }`.')
   }
   const site = setting || {}
   for (const name of Object.keys(site)) {
-    if (!(name in known)) {
+    if (!(name in known) && !(name in local)) {
       const list = Object.keys(known).sort().join(', ') || '(none)'
-      throw new Error(`plugins: unknown plugin "${name}". mdbook ships: ${list}.`)
+      const own = Object.keys(local).sort().join(', ')
+      throw new Error(
+        `plugins: unknown plugin "${name}". mdbook ships: ${list}` +
+          (own ? `; this site has: ${own}.` : `. A site's own plugin is a folder ${SITE_PLUGINS_DIR}/${name}/ with an index.mjs.`)
+      )
     }
   }
-  const on = []
-  for (const [name, byDefault] of Object.entries(known)) {
-    const v = name in site ? site[name] : byDefault
-    if (v == null || v === false) continue
+  const switched = (name, v) => {
+    if (v == null || v === false) return null
     if (v !== true && typeof v !== 'object') {
       throw new Error(`plugins: "${name}" must be true, false, or a section of options.`)
     }
     const { enabled, ...options } = v === true ? {} : v
-    if (enabled === false) continue
-    on.push({ name, dir: path.join(dir, name), options })
+    return enabled === false ? null : options
+  }
+  const on = []
+  for (const [name, byDefault] of Object.entries(known)) {
+    const options = switched(name, name in site ? site[name] : byDefault)
+    if (options) on.push({ name, dir: path.join(dir, name), options })
+  }
+  for (const name of Object.keys(site)) {
+    if (!(name in local)) continue
+    const options = switched(name, site[name])
+    if (options) on.push({ name, dir: local[name], options, local: true })
   }
   return on
+}
+
+
+// A site's own plugin lives in the site's repository, which has no
+// node_modules: from there `import { h } from 'vue'` resolves to nothing, in
+// the browser bundle and in Node alike. So it runs from a copy in `into`, a
+// folder beside which mdbook's own dependencies are linked as node_modules.
+// The copy is made again on every build and every server start, so an edit to
+// the plugin is never hidden by an old copy. Bundled plugins are left as they are.
+export function placeSitePlugins(plugins = [], into) {
+  if (!plugins.some((p) => p.local)) return plugins
+  fs.rmSync(into, { recursive: true, force: true })
+  fs.mkdirSync(into, { recursive: true })
+  const modules = path.join(into, 'node_modules')
+  try {
+    fs.symlinkSync(dependencyRoot(), modules, 'junction')
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e
+  }
+  return plugins.map((p) => {
+    if (!p.local) return p
+    const dir = path.join(into, p.name)
+    fs.cpSync(p.dir, dir, { recursive: true })
+    return { ...p, dir, source: p.dir }
+  })
+}
+
+// The folder holding vue, vitepress and the rest of mdbook's dependencies.
+function dependencyRoot() {
+  try {
+    return path.resolve(path.dirname(createRequire(import.meta.url).resolve('vue/package.json')), '..')
+  } catch {
+    return path.resolve(PLUGINS_DIR, '..', 'node_modules')
+  }
 }
 
 export const pluginEntry = (p) => path.join(p.dir, 'index.mjs')

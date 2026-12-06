@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { resolveBase, resolveSiteUrl, applySpaceConfig, loadConfig } from '../src/config.mjs'
 
-const ENV_KEYS = ['GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'MDBOOK_BASE']
+const ENV_KEYS = ['GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'GITHUB_SERVER_URL', 'FORGEJO_ACTIONS', 'FORGEJO_REPOSITORY', 'FORGEJO_SERVER_URL', 'GITLAB_CI', 'CI_PAGES_URL', 'CI', 'CI_FORGE_URL', 'MDBOOK_BASE']
 const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]))
 
 afterEach(() => {
@@ -20,10 +20,11 @@ function tmpProject(files = {}) {
   for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), content)
   return dir
 }
-function ci(repo) {
+function ci(repo, server) {
+  for (const k of ENV_KEYS) delete process.env[k]
   process.env.GITHUB_ACTIONS = 'true'
   process.env.GITHUB_REPOSITORY = repo
-  delete process.env.MDBOOK_BASE
+  if (server) process.env.GITHUB_SERVER_URL = server
 }
 
 test('resolveBase: explicit wins and is normalized', () => {
@@ -147,4 +148,26 @@ test('source format: a retired format name is not normalized away', () => {
   const cfg = loadConfig(dir)
   assert.equal(cfg.source.format, 'termx', 'not rewritten to owliki')
   assert.equal(cfg.source.meta, 'docs', 'and the rest of the source block survives')
+})
+
+test('resolveBase/resolveSiteUrl: Forgejo on Codeberg -> owner.codeberg.page/repo/', () => {
+  ci('Owner/repo', 'https://codeberg.org')
+  const base = resolveBase({ projectRoot: tmpProject() })
+  assert.equal(base, '/repo/')
+  assert.equal(resolveSiteUrl({ projectRoot: tmpProject(), base }), 'https://owner.codeberg.page/repo/')
+})
+
+test('resolveBase/resolveSiteUrl: self-hosted Forgejo is not taken for GitHub', () => {
+  ci('owner/repo', 'https://git.example.org')
+  assert.equal(resolveBase({ projectRoot: tmpProject() }), '/')
+  assert.equal(resolveSiteUrl({ projectRoot: tmpProject(), base: '/' }), null)
+})
+
+test('resolveBase/resolveSiteUrl: GitLab Pages from CI_PAGES_URL', () => {
+  for (const k of ENV_KEYS) delete process.env[k]
+  process.env.GITLAB_CI = 'true'
+  process.env.CI_PAGES_URL = 'https://group.gitlab.io/docs'
+  const base = resolveBase({ projectRoot: tmpProject() })
+  assert.equal(base, '/docs/')
+  assert.equal(resolveSiteUrl({ projectRoot: tmpProject(), base }), 'https://group.gitlab.io/docs/')
 })
