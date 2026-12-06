@@ -18,3 +18,4 @@ plugins:
   wikilinks: false
   feedback: false
   comments: false
+  questionnaire: false

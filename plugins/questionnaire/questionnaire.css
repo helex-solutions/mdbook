@@ -1,0 +1,330 @@
+/* Layout after the Helex questionnaire viewer: a card with the form, a Scores
+   card, a full-width Submit, and the response as a dark block of JSON. */
+.mdbook-qn {
+  margin: 20px 0;
+  font-size: 15px;
+}
+.mdbook-qn-card {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg);
+}
+.mdbook-qn-card:first-child {
+  margin-top: 0;
+}
+.mdbook-qn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: -16px -16px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+.mdbook-qn-title,
+.mdbook-qn-cardtitle {
+  font-weight: 600;
+  font-size: 16px;
+}
+.mdbook-qn-langs {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--vp-c-bg-soft);
+}
+.mdbook-qn-langs button {
+  padding: 2px 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 22px;
+  color: var(--vp-c-text-2);
+}
+.mdbook-qn-langs button[aria-pressed='true'] {
+  color: var(--vp-button-brand-text);
+  background: var(--vp-button-brand-bg);
+}
+.vp-doc .mdbook-qn-canonical,
+.vp-doc .mdbook-qn-copyright,
+.vp-doc .mdbook-qn-hint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+}
+.vp-doc .mdbook-qn-copyright {
+  margin: 16px 0 0;
+}
+.vp-doc .mdbook-qn-hint {
+  margin: 8px 0 0;
+}
+.mdbook-qn-info {
+  margin: 0 0 16px;
+  padding: 8px 12px 8px 36px;
+  border: 1px solid var(--vp-c-brand-soft);
+  border-radius: 8px;
+  background: var(--vp-c-brand-soft);
+  position: relative;
+  line-height: 1.5;
+}
+.mdbook-qn-info::before {
+  content: 'i';
+  position: absolute;
+  left: 12px;
+  top: 11px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font: 700 11px/16px var(--vp-font-family-base);
+  text-align: center;
+  color: var(--vp-c-bg);
+  background: var(--vp-c-brand-1);
+}
+.mdbook-qn-group {
+  margin: 0 0 16px;
+  padding: 12px 16px 0;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+.mdbook-qn-group > legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.mdbook-qn-item {
+  margin: 0 0 20px;
+  padding-left: 0;
+}
+.mdbook-qn-item.is-missing {
+  margin-left: -10px;
+  padding-left: 8px;
+  border-left: 2px solid var(--vp-c-danger-1, #b8272c);
+}
+.mdbook-qn-label {
+  margin-bottom: 6px;
+  line-height: 1.5;
+}
+.mdbook-qn-required {
+  color: var(--vp-c-danger-1, #b8272c);
+}
+.mdbook-qn-option {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+  line-height: 1.6;
+  cursor: pointer;
+}
+.mdbook-qn-option input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--vp-c-brand-1);
+}
+.mdbook-qn-input {
+  width: 100%;
+  max-width: 420px;
+  padding: 4px 10px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  font: inherit;
+  line-height: 24px;
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-bg);
+}
+textarea.mdbook-qn-input {
+  max-width: none;
+}
+.mdbook-qn-input:focus {
+  border-color: var(--vp-c-brand-1);
+  outline: none;
+}
+.mdbook-qn-sub {
+  margin: 10px 0 0 22px;
+}
+.vp-doc .mdbook-qn-error,
+.vp-doc .mdbook-qn-unsupported {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--vp-c-danger-1, #b8272c);
+}
+.vp-doc .mdbook-qn-unsupported {
+  color: var(--vp-c-text-2);
+  font-style: italic;
+}
+
+.mdbook-qn-scores .mdbook-qn-cardtitle {
+  margin: -16px -16px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--vp-c-divider);
+  font-size: 15px;
+}
+.mdbook-qn-score {
+  margin-bottom: 8px;
+  line-height: 1.6;
+}
+.mdbook-qn-score:last-child {
+  margin-bottom: 0;
+}
+.mdbook-qn-range {
+  color: var(--vp-c-text-2);
+}
+.mdbook-qn-band {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--vp-c-brand-1);
+  background: var(--vp-c-brand-soft);
+}
+.mdbook-qn-note {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--vp-c-warning-1, #946300);
+}
+.mdbook-qn-interp {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+}
+
+.mdbook-qn-submit {
+  display: block;
+  width: 100%;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--vp-button-brand-text);
+  background: var(--vp-button-brand-bg);
+}
+.mdbook-qn-submit:hover {
+  background: var(--vp-button-brand-hover-bg);
+}
+.vp-doc .mdbook-qn-notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--vp-c-warning-soft, rgba(234, 179, 8, 0.14));
+}
+.mdbook-qn-link {
+  font-size: 13px;
+  text-decoration: underline;
+  color: var(--vp-c-brand-1);
+}
+.mdbook-qn-missing {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--vp-c-warning-1, #946300);
+  border-radius: 8px;
+  font-size: 14px;
+  background: var(--vp-c-warning-soft, rgba(234, 179, 8, 0.14));
+}
+.vp-doc .mdbook-qn-missing ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.vp-doc .mdbook-qn-missing li {
+  margin: 0;
+}
+
+.mdbook-qn-resulthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.mdbook-qn-resulthead .mdbook-qn-cardtitle {
+  margin-right: auto;
+}
+.mdbook-qn-small,
+.vp-doc a.mdbook-qn-small {
+  padding: 2px 14px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 24px;
+  text-decoration: none;
+  color: var(--vp-c-text-1);
+  background: var(--vp-c-bg);
+  cursor: pointer;
+}
+.vp-doc a.mdbook-qn-small.is-primary {
+  border-color: transparent;
+  color: var(--vp-button-brand-text);
+  background: var(--vp-button-brand-bg);
+}
+.vp-doc .mdbook-qn-status {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--vp-c-success-1, #18794e);
+}
+.vp-doc .mdbook-qn-status.is-bad {
+  color: var(--vp-c-danger-1, #b8272c);
+}
+.vp-doc pre.mdbook-qn-json {
+  margin: 0;
+  padding: 16px;
+  border-radius: 8px;
+  max-height: 70vh;
+  overflow: auto;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre;
+  color: #e2e8f0;
+  background: #0f172a;
+}
+.mdbook-qn-responses summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.vp-doc .mdbook-qn-responses table {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+/* On paper: the blank form with boxes to tick and lines to write on. */
+@media print {
+  .mdbook-qn-card {
+    break-inside: auto;
+  }
+  .mdbook-qn-item {
+    break-inside: avoid;
+  }
+  .mdbook-qn-langs,
+  .mdbook-qn-actions,
+  .mdbook-qn-result,
+  .mdbook-qn-responses,
+  .mdbook-qn-scores .mdbook-qn-note {
+    display: none !important;
+  }
+  .mdbook-qn [hidden][data-item] {
+    display: block !important;
+  }
+  .mdbook-qn-option input {
+    display: none;
+  }
+  .mdbook-qn-option::before {
+    content: '☐';
+    flex: none;
+  }
+  .mdbook-qn-input {
+    display: block;
+    height: 28px;
+    border: 0;
+    border-bottom: 1px solid #000;
+    border-radius: 0;
+    color: transparent;
+  }
+  textarea.mdbook-qn-input {
+    height: 72px;
+  }
+}
