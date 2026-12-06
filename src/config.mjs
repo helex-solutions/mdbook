@@ -112,6 +112,9 @@ export function loadConfig(projectRoot, overrides = {}) {
     // Bundled plugins switched on for this site (src/plugins.mjs) — all are off
     // unless named here. Plain data: [{ name, dir, options }].
     plugins: resolvePlugins(data.plugins),
+    // Where plugins keep what readers write under `mdbook serve` (comments,
+    // feedback). Outside the built site: nothing in it is ever served as a file.
+    data: path.resolve(projectRoot, process.env.MDBOOK_DATA || data.data || '.mdbook/data'),
     comments: data.comments || null, // e.g. { provider: giscus, repo, repoId, category, categoryId }
     footer: data.footer || null, // site footer: { message, copyright } (inline HTML allowed)
     locales: data.locales || null, // resolved from content when null

@@ -1,0 +1,114 @@
+.mdbook-comments {
+  margin-top: 32px;
+  padding-top: 8px;
+  border-top: 1px solid var(--vp-c-divider);
+  font-size: 14px;
+}
+.vp-doc .mdbook-comments-title {
+  margin: 16px 0 12px;
+  padding: 0;
+  border: 0;
+  font-size: 18px;
+}
+.vp-doc .mdbook-comments-list {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.vp-doc .mdbook-comments-item {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--vp-c-divider);
+}
+.vp-doc .mdbook-comments-item.is-reply {
+  margin-left: 28px;
+  padding-left: 12px;
+  border-top: 0;
+  border-left: 2px solid var(--vp-c-divider);
+}
+.mdbook-comments-item.is-pending {
+  background: var(--vp-c-warning-soft, rgba(234, 179, 8, 0.14));
+  padding-left: 10px;
+  padding-right: 10px;
+  border-radius: 6px;
+}
+.mdbook-comments-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+.mdbook-comments-meta time {
+  color: var(--vp-c-text-2);
+  font-size: 12px;
+}
+.mdbook-comments-tag {
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: var(--vp-c-text-2);
+  background: var(--vp-c-bg-soft);
+  border: 1px solid var(--vp-c-divider);
+}
+.vp-doc .mdbook-comments-text {
+  margin: 4px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.vp-doc .mdbook-comments-removed,
+.vp-doc .mdbook-comments-empty,
+.vp-doc .mdbook-comments-note {
+  margin: 4px 0 10px;
+  color: var(--vp-c-text-2);
+}
+.mdbook-comments-removed {
+  font-style: italic;
+}
+.mdbook-comments-actions {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.mdbook-comments-link {
+  font-size: 13px;
+  color: var(--vp-c-brand-1);
+}
+.mdbook-comments-link:hover {
+  text-decoration: underline;
+}
+.mdbook-comments-form {
+  margin-top: 8px;
+}
+.mdbook-comments-form textarea {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg);
+  font: inherit;
+  resize: vertical;
+}
+.mdbook-comments-post {
+  padding: 2px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--vp-button-brand-text);
+  background: var(--vp-button-brand-bg);
+}
+.mdbook-comments-post:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.vp-doc .mdbook-comments-error {
+  color: var(--vp-c-danger-1, #b8272c);
+}
+@media print {
+  .mdbook-comments {
+    display: none;
+  }
+}

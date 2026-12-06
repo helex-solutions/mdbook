@@ -16,3 +16,5 @@ plugins:
   quiz: false
   math: false
   wikilinks: false
+  feedback: false
+  comments: false
