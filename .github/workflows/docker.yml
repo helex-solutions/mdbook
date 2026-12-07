@@ -125,7 +125,9 @@ jobs:
           #   - an EXIT trap, so both the exit 0 and the exit 1 below clean up;
           #   - a loopback port docker picks, so a busy 8080 on a shared host
           #     cannot fail the step.
-          name="smoke-$RUNNER_NAME"
+          # A hosted runner is named like "GitHub Actions 1000009571", and docker
+          # takes only [a-zA-Z0-9_.-] in a name, so anything else becomes "-".
+          name="smoke-$(printf %s "$RUNNER_NAME" | tr -c 'a-zA-Z0-9_.-' '-')"
           page="$RUNNER_TEMP/smoke-home.html"
           docker rm -f "$name" >/dev/null 2>&1 || true
           trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
