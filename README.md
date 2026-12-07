@@ -546,6 +546,11 @@ locales under `/<lang>/…` (VitePress i18n); a language switcher appears automa
   still lands on the correct translation. Per-locale menu labels/links come from `locales`
   in the config.
 
+A page with no translation does not send the switcher to a missing page: the switcher lands on
+the nearest page above it in the other language (a folder's page, or that language's home). In a
+portal that is the space's home in that language when the space has one. These redirects are kept
+out of `sitemap.xml` and carry `noindex`.
+
 **Card grids.** A bullet list tagged `{.card-grid}` renders as a responsive card grid. Each
 item may carry an image (cover), a heading (title), text (description) and links tagged
 `{.button}` (rendered as action buttons; add `.secondary` for an outlined variant). Use

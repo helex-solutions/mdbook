@@ -22,6 +22,7 @@ import { buildPrerequisites } from './ingest/prerequisites.mjs'
 import { copyPageImages, makeFileFinder } from './ingest/page-images.mjs'
 import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
 import { expandConceptMatrices } from './ingest/concept-matrix.mjs'
+import { addLocaleFallbacks } from './locale-fallbacks.mjs'
 import { loadOpenapiSpecs, authFromSchemes } from './ingest/openapi.mjs'
 import { expandOpenapi } from './ingest/openapi-render.mjs'
 import yaml from 'js-yaml'
@@ -99,6 +100,9 @@ function makeBundle(cfg, model) {
     description: cfg.site.description,
     base: cfg.site.base,
     siteUrl: cfg.site.url || null,
+    // Redirect stubs (a translation under another slug, or no translation): kept
+    // out of sitemap.xml, as they are not pages of their own.
+    redirectPages: model.contentFiles.filter((f) => f.redirect).map((f) => f.dest),
     image: cfg.site.image || cfg.site.logo || null, // social/OG image
     defaultLang: model.defaultLang,
     langs: model.langs,
@@ -761,6 +765,8 @@ async function prepare(projectRoot, overrides = {}) {
     warn: (msg) => log(pc.yellow(msg))
   })
   if (added.length) log(`plugins added ${pc.bold(added.length)} page(s)`)
+  // After plugin pages, so a page a plugin adds in one language is covered too.
+  addLocaleFallbacks(model)
   const staging = stageContent(cfg, model, openapiSpecs, plugins)
   if (cfg.source.format === 'owliki' && cfg.txServer) {
     log(`expanding {{csc}}/{{vsc}} from ${pc.dim(cfg.txServer)}`)
