@@ -27,6 +27,9 @@
 //   serve(ctx)               `mdbook serve` only: returns the handler for
 //                            /_plugin/<name>/…; ctx adds { auth, store, log,
 //                            kept, events } (see src/plugin-store.mjs)
+//   needsServer(options)     optional: false when serve() would add no route for
+//                            these options, so an older version of a versioned
+//                            site may use the plugin; true when left out
 //
 // `ctx` is { name, options, base }. A plugin imports nothing from `src/`: these
 // hooks are the whole interface. With every switch off, no plugin code is

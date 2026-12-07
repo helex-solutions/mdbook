@@ -1030,10 +1030,12 @@ versions:
   nearest page above it there, otherwise on that version's home. It reads which pages each
   version has from `versions.json`, written next to the current version's home.
 - An older version's pages carry a note saying which version they belong to, with a link to the
-  same page in the current version.
+  same page in the current version. They are marked `noindex` and get no `sitemap.xml`, so a
+  search finds the current version's page.
 - Older versions are served as plain files. Access rules, PDF export and plugins with server
-  routes (`comments`, `feedback`, `grading`, `questionnaire`, `http-run`) work for the current
-  version only, so an older version that turns one on stops the build with a message naming it.
+  routes (`comments`, `feedback`, `grading`, `questionnaire`, and `http-run` with `proxy:`
+  origins) work for the current version only, so an older version that turns one on stops the
+  build with a message naming it. `http-run` without a proxy runs in the browser and is fine.
 - `mdbook dev` shows one version: the current one, or an older one with `--project versions/v1`.
   The switcher there goes to each version's home.
 

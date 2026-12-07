@@ -155,6 +155,9 @@ export default {
   // The browser learns which origins to send through the server, nothing else.
   clientOptions: (options) => ({ proxy: allowedOrigins(options), proxyMethods: [...allowedMethods(options)] }),
 
+  // Only the proxy needs `mdbook serve`; without origins it runs in the browser alone.
+  needsServer: (options) => allowedOrigins(options).length > 0,
+
   // POST /_plugin/http-run/proxy  { method, url, headers, body }
   //   -> { status, statusText, headers, body, truncated, ms }
   serve({ options }) {
