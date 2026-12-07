@@ -8,8 +8,8 @@ import pc from 'picocolors'
 import { loadConfig, applySpaceConfig } from './config.mjs'
 import { ingestGitbook } from './ingest/gitbook.mjs'
 import { ingestOwliki } from './ingest/owliki.mjs'
-import { copyDir, makeExcluder } from './ingest/util.mjs'
-import { sanitizeOwlikiMarkdown, hardenMarkdown } from './ingest/sanitize.mjs'
+import { copyDir, makeExcluder, walkMarkdown } from './ingest/util.mjs'
+import { sanitizeOwlikiMarkdown, hardenMarkdown, mapProse } from './ingest/sanitize.mjs'
 import { buildDocIndex, relatedFor } from './ingest/related.mjs'
 import { fixStagedImages } from './ingest/images.mjs'
 import { transformGitbookCards } from './ingest/cards.mjs'
@@ -21,7 +21,6 @@ import { loadBibliography, applyBibliography } from './ingest/bibliography.mjs'
 import { buildPrerequisites } from './ingest/prerequisites.mjs'
 import { copyPageImages, makeFileFinder } from './ingest/page-images.mjs'
 import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
-import { expandConceptMatrices } from './ingest/concept-matrix.mjs'
 import { addLocaleFallbacks } from './locale-fallbacks.mjs'
 import { loadOpenapiSpecs, authFromSchemes } from './ingest/openapi.mjs'
 import { expandOpenapi } from './ingest/openapi-render.mjs'
@@ -768,13 +767,49 @@ async function prepare(projectRoot, overrides = {}) {
   // After plugin pages, so a page a plugin adds in one language is covered too.
   addLocaleFallbacks(model)
   const staging = stageContent(cfg, model, openapiSpecs, plugins)
-  if (cfg.source.format === 'owliki' && cfg.txServer) {
-    log(`expanding {{csc}}/{{vsc}} from ${pc.dim(cfg.txServer)}`)
-    await expandConceptMatrices(staging, cfg.txServer)
-  }
+  await runStagedHooks(cfg, staging, plugins)
   reportDeadLinks(staging, model)
   await writeVitepressProject(cfg, model, staging)
   return { cfg, model, staging }
+}
+
+// Plugins' `staged` hooks: async work over the staged pages, after every page is
+// in place (plugin pages, embeds) and before VitePress reads them.
+async function runStagedHooks(cfg, staging, plugins) {
+  const files = walkMarkdown(staging, { exclude: ['node_modules', 'public', '.vitepress'] })
+  const nameOf = (file) => path.relative(staging, file).split(path.sep).join('/')
+  for (const p of plugins) {
+    if (typeof p.plugin.staged !== 'function') continue
+    await p.plugin.staged({
+      name: p.name,
+      options: p.options || {},
+      base: cfg.site.base || '/',
+      staging,
+      files,
+      nameOf,
+      mapProse,
+      txServer: cfg.txServer || null,
+      warn: (msg) => log(pc.yellow(`plugin "${p.name}": ${msg}`)),
+      log: (msg) => log(msg)
+    })
+  }
+  // Until v1.15, `tx-server` alone filled {{csc:}}/{{vsc:}} tables; now the
+  // terminology plugin does. Say so rather than silently showing cards.
+  if (cfg.txServer && !plugins.some((p) => p.name === 'terminology')) {
+    const withIncludes = files.filter((f) => {
+      let found = false
+      mapProse(fs.readFileSync(f, 'utf8'), (s) => ((found ||= /\{\{\s*(csc|vsc)\s*:/.test(s)), s))
+      return found
+    })
+    if (withIncludes.length) {
+      log(
+        pc.yellow(
+          `${withIncludes.length} page(s) include concept tables ({{csc:}}/{{vsc:}}), shown as cards: ` +
+            `tables come from the terminology plugin now. Add "plugins: { terminology: true }" to fill them from ${cfg.txServer}.`
+        )
+      )
+    }
+  }
 }
 
 export async function buildSite(projectRoot, overrides = {}) {

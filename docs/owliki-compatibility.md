@@ -50,8 +50,8 @@ Legend: ✅ full parity · 🟡 works with a caveat · 🔴 not supported static
 | GitBook card tables | `<table data-view="cards">` | ✅ | Converted to a card grid (also cover-image and linked-title variants) — for GitBook-sourced spaces |
 | Card grid with buttons | list + `{.card-grid}` | ✅ | Markdown-authored card grid: per-item image (cover), heading (title), text (description) and `{.button}` links (rendered as `a.mdbook-card-btn`; `.secondary` = outlined). `{.card-grid .cards-row}` for a horizontal layout. See `src/markdown/card-grid.mjs` |
 | Include: StructureDefinition | `{{def:code; type=diff\|snap\|hybrid}}` | 🟡 | An include card naming the definition. The element tree needs a viewer mdbook can no longer ship: see §2.2 |
-| Include: CodeSystem concepts | `{{csc:code\|ver; properties=…; langs=…; limit=…}}` | ✅ | Fetched at build time from the FHIR server: `GET {tx-server}/CodeSystem/{code}` → inline `concept[]`. Card fallback if `tx-server` is unset or the fetch fails |
-| Include: ValueSet concepts | `{{vsc:code\|ver; …}}` | ✅ | Fetched at build time: `GET {tx-server}/ValueSet/{code}/$expand?includeDesignations=true` → `expansion.contains[]`. Same fallback |
+| Include: CodeSystem concepts | `{{csc:code\|ver; properties=…; langs=…; limit=…}}` | ✅ | With the `terminology` plugin, fetched at build time from its server: `GET {server}/CodeSystem/{code}` → inline `concept[]`. A card without the plugin, or when the fetch fails (reported by the build) |
+| Include: ValueSet concepts | `{{vsc:code\|ver; …}}` | ✅ | With the `terminology` plugin: `GET {server}/ValueSet/{code}/$expand?includeDesignations=true` → `expansion.contains[]`. Same fallback |
 
 ### 2.1 `{{drawio:name}}` — which file the macro means
 
@@ -169,7 +169,7 @@ Terminology directives and links use a **FHIR server**, set once in `.mdbook/con
 tx-server: https://your-helextx-host/api/fhir   # FHIR API base (…/fhir)
 ```
 
-- `{{csc:}}` / `{{vsc:}}` are expanded to tables at build time from this server.
+- `{{csc:}}` / `{{vsc:}}` are expanded to tables at build time from this server when the `terminology` plugin is on and names no server of its own.
 - `cs:` / `vs:` / `concept:` and web `page:` links use a **web UI base** chosen in order:
   1. an explicit `site.web` in config,
   2. else the **tx-server's own web origin** (its URL with `/api/fhir` or `/fhir` stripped —
@@ -219,7 +219,7 @@ and which are handled here) is specified in the wiki repo's `docs/wiki-mdbook-sy
   `owliki-images.mjs`, `owliki-embeds.mjs`, `collapsible.mjs`, `tabset.mjs`, `diagrams.mjs`,
   `table-attrs.mjs` (orphaned `{…}` after a multimd table)
 - **Build-time expansions / normalization:** `src/ingest/` — `structure-definition.mjs`,
-  `concept-matrix.mjs`, `cards.mjs`, `sanitize.mjs`, `images.mjs`, and for `{{drawio:}}`
+  `cards.mjs`, `sanitize.mjs`, `images.mjs`, and for `{{drawio:}}`
   `diagram-files.mjs` (the version rules, mirroring the wiki's own) + `drawio.mjs` (which
   page's attachments, and the expansion)
 - **SEO / metadata:** `src/ingest/seo.mjs` + `src/vitepress.mjs` (`seoHead`) — per-page

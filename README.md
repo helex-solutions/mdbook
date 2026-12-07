@@ -37,7 +37,7 @@ change the text.
 - 🧵 **Orientation at scale** — breadcrumbs above every page, a **Related** block cross-linking the same document id across parallel trees (a spec ↔ its validation ↔ the story it traces from), and **prerequisites**: a page names what to read before it, shown above its text with the whole path, and the pages it leads to list it in turn
 - 🕸️ **Linked from + graph** — opt-in: under each page, the pages that link to it and a small graph of its neighbourhood, built from the links already in the text (see [Links between pages](#links-between-pages))
 - 📚 **Bibliography** — opt-in: `[@key]` citations resolved against a BibTeX file, numbered per page with a reference list (see [Bibliography](#bibliography))
-- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. Eight so far: `http-run` (a request the reader can run), `quiz` (a self-check), `math` (formulas), `wikilinks` (`[[Page]]` links and `![[image]]` embeds), `feedback` ("was this page useful?"), `comments` (a discussion kept on your own server), `questionnaire` (a FHIR Questionnaire as a form, scored in the browser) and `grading` (quizzes checked and recorded on the server). A site can also keep plugins of its own in `.mdbook/plugins/`, and a plugin can add pages, such as a glossary or an index; see [Plugins](#plugins) and [A site's own plugins](#a-sites-own-plugins)
+- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. Nine so far: `http-run` (a request the reader can run), `quiz` (a self-check), `math` (formulas), `wikilinks` (`[[Page]]` links and `![[image]]` embeds), `feedback` ("was this page useful?"), `comments` (a discussion kept on your own server), `questionnaire` (a FHIR Questionnaire as a form, scored in the browser), `grading` (quizzes checked and recorded on the server) and `terminology` (concept tables from a FHIR terminology server). A site can also keep plugins of its own in `.mdbook/plugins/`, and a plugin can add pages, such as a glossary or an index; see [Plugins](#plugins) and [A site's own plugins](#a-sites-own-plugins)
 - 🌍 **Multilingual** — first-class locales (default language at `/`, others under `/<lang>/`)
 - 🧩 **Owliki smart-text** — callouts, tabsets, links-list/grid-list, `+++` collapsibles, `page:`/`cs:`/`vs:`/`concept:` links, `files/` images, page icons, GitBook card tables
 - 📊 **Diagrams** — draw.io (including the wiki's versioned `{{drawio:name}}` macro, which always resolves to the newest saved version), Mermaid, and PlantUML (opt-in server, see `diagrams:`)
@@ -45,7 +45,7 @@ change the text.
 - 📄 **PDFs** — a PDF stored in the repo is published like a page: listed in the menu, previewed inline and downloadable (see [PDFs](#pdfs))
 - 🖨️ **PDF export** — the opposite direction: a **Download PDF** control on every page turns the page, a section with all its subpages, or the whole book into a document — numbered, with a cover and contents. Needs the [md2pdf](https://github.com/helex-solutions/md2pdf) service (see [PDF export](#pdf-export)). Every site prints properly from Ctrl-P regardless
 - 🌐 **OpenAPI** — render one or many OpenAPI 3.1 / 3.0 / Swagger 2.0 documents into searchable reference pages, from a whole document down to a single operation, with an optional try-it console authenticated via OpenID Connect (see [OpenAPI](#openapi))
-- 🔗 **Terminology** — `{{csc:}}`/`{{vsc:}}` concept tables fetched from a FHIR server at build time; `{{def:}}` renders an include card naming the definition
+- 🔗 **Terminology** — `{{csc:}}`/`{{vsc:}}` concept tables fetched from a FHIR server at build time, with the `terminology` plugin; `{{def:}}` renders an include card naming the definition
 - 🏷️ **SEO** — per-page titles/descriptions, `sitemap.xml`, canonical + Open Graph/Twitter tags, JSON-LD and `robots.txt`. Descriptions, languages and site URL are read from the Owliki export when authored (site URL also auto-detected in CI), with first-paragraph/CI inference as the fallback; page **tags** are emitted as `<meta name="keywords">`
 - 💬 **Comments** — optional [Giscus](https://giscus.app) (GitHub Discussions) box per page (see [Comments](#comments-github-discussions))
 - 🖥️ **Presentation mode** — a fullscreen, chrome-free view with prev/next controls for showing pages to an audience; a page with `slides: true` is shown one slide at a time, so a whole talk can be one page (see [Presentation mode](#presentation-mode))
@@ -225,6 +225,11 @@ plugins kept in the site's own `.mdbook/plugins/` (code from the site's reposito
 build and at server start), plugins that add pages, and the base path and site URL guessed on
 GitLab, Codeberg and Forgejo (see [`docs/deployment.md`](docs/deployment.md)).
 
+The next release moves the concept tables (`{{csc:…}}`, `{{vsc:…}}`) into a plugin,
+`terminology`, off like the others. A wiki-export site that shows those tables adds one line,
+`plugins: { terminology: true }`, next to its `tx-server:`; until it does, the build says so and
+leaves the include as written.
+
 Nothing else changes, and GitBook sites (`format: gitbook`, and anything auto-detected) need
 nothing at all.
 
@@ -363,7 +368,8 @@ comments:
   categoryId: DIC_xxx
   mapping: owliki          # thread by the stable wiki page code (else: pathname, title, …)
 
-# Helex terminology (optional) — FHIR server for {{csc:}}/{{vsc:}} and cs:/vs: links.
+# Helex terminology (optional) — FHIR server for cs:/vs: links. Concept tables
+# ({{csc:}}/{{vsc:}}) need the terminology plugin, which uses this server unless it names one.
 tx-server: https://your-helextx-host/api/fhir
 
 # Diagrams (optional). Mermaid and draw.io need nothing configured. A ```plantuml
@@ -1154,6 +1160,7 @@ served. A name mdbook does not ship fails the build and lists the ones it does.
 | [`comments`](#comments--a-discussion-kept-on-your-own-server) | A discussion under each page for signed-in readers; needs `mdbook serve` and `auth:` |
 | [`questionnaire`](#questionnaire--a-fhir-questionnaire-as-a-form) | A FHIR `Questionnaire` drawn as a form with a live score; under `mdbook serve` the response is stored and can be sent to a FHIR server |
 | [`grading`](#grading--quizzes-checked-on-the-server) | Quizzes whose answers are checked on the server and recorded per reader, and a results table; needs `mdbook serve` and `auth:` |
+| [`terminology`](#terminology--concept-tables-from-a-terminology-server) | `{{csc:}}` / `{{vsc:}}` concept tables, filled from a FHIR terminology server when the site is built |
 
 ### `http-run` — a request the reader can run
 
@@ -1609,6 +1616,36 @@ removed by `retentionDays`, its score leaves the results too.
 - Not built: per-answer feedback after a graded check, weights per question, deadlines,
   and a way for a teacher to reset one reader's attempts other than editing the data folder.
 
+### `terminology` — concept tables from a terminology server
+
+```yaml
+plugins:
+  terminology:
+    server: https://tx.helex.dev/fhir   # required, unless tx-server names one
+```
+
+```markdown
+{{csc:core-administrative-gender; properties=code,display}}
+{{vsc:core-languages; properties=code,display; langs=en; limit=10}}
+```
+
+- `csc` shows a code system's concepts (`GET <server>/CodeSystem/<id>`, so the code system
+  must carry them: `content: complete`). `vsc` shows a value set's expansion
+  (`GET <server>/ValueSet/<id>/$expand`). The id is the resource's id on that server.
+- `properties` names the columns (`code`, `display`, `definition`, or a designation or
+  property code), `langs` picks the language of `display`, `limit` caps the rows (50).
+- The tables are fetched while the site is built; readers never contact the server.
+- An include the server cannot answer stays a card naming what it would include, and the
+  build reports it with the reason, like a broken link. So does every include when the
+  server is down.
+- An include inside a code block or inline code is left as written, so a page can show
+  the syntax.
+- Without the plugin, every include is a card. Up to `v1.15.0` a `tx-server` alone filled
+  the tables; a site that relied on that gets a build warning saying to switch the plugin on.
+
+The [terminology recipe](https://github.com/helex-solutions/mdbook-examples/tree/main/recipes/terminology)
+runs a server of its own.
+
 ### Where plugins keep data
 
 `feedback`, `comments`, `questionnaire` and `grading` write to a data folder on the server: `.mdbook/data` in the
@@ -1766,7 +1803,7 @@ Each config option, and a project that uses it:
 | `footer` (`message` + `copyright`) | hl7lt-website |
 | `nav` | hl7lt-website |
 | `locales` (per-locale menu labels/links) | hl7lt-website |
-| `tx-server` (`{{csc:}}` / `{{vsc:}}` tables, `cs:` / `vs:` links) | — |
+| `tx-server` (`cs:` / `vs:` links; the server of the `terminology` plugin's tables) | — |
 | `{.card-grid}` card grids | hl7lt-website |
 | Multilingual + locale-switch redirect stubs (`pages.json`) | hl7lt-website |
 | `comments` (Giscus) | see [Comments](#comments-github-discussions) above |

@@ -1,19 +1,17 @@
-// Expands Owliki `{{csc:…}}` / `{{vsc:…}}` include directives into concept tables
-// by fetching from a FHIR terminology server at build time (config `txServer`).
+// Concept tables for `{{csc:…}}` / `{{vsc:…}}` includes, fetched from a FHIR
+// terminology server while the site is built.
 //
 //   {{csc:code|version; properties=display,code; langs=en; limit=10}}
 //   {{vsc:code|version; properties=display,code; langs=en; limit=10}}
 //
-// Uses standard FHIR (as the Terminology eXplorer does):
-//   VSC -> GET {txServer}/ValueSet/{code}/$expand?count=N&includeDesignations=true
+// Standard FHIR, by resource id:
+//   vsc -> GET {server}/ValueSet/{code}/$expand?count=N&includeDesignations=true
 //          -> expansion.contains[]
-//   CSC -> GET {txServer}/CodeSystem/{code}  (inline concept[] when content=complete)
+//   csc -> GET {server}/CodeSystem/{code}  (its concept[], so content=complete)
 //
-// On any failure the directive is left untouched, so the include-card fallback
-// still applies.
+// An include the server cannot answer is left as written, so the page shows the
+// card naming it, and the build says which one and why.
 import fs from 'node:fs'
-import { walkMarkdown } from './util.mjs'
-import { mapProse } from './sanitize.mjs'
 
 const CSC_RE = /\{\{\s*csc\s*:\s*([^};]+?)\s*(?:;\s*(.*?))?\s*\}\}/g
 const VSC_RE = /\{\{\s*vsc\s*:\s*([^};]+?)\s*(?:;\s*(.*?))?\s*\}\}/g
@@ -27,15 +25,16 @@ function parseParams(s) {
   return out
 }
 
+// { data } or { error: why }, for the build log.
 async function fetchJson(url, timeoutMs = 20000) {
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
     const res = await fetch(url, { headers: { Accept: 'application/fhir+json' }, signal: ctrl.signal })
-    if (!res.ok) return null
-    return await res.json()
-  } catch {
-    return null
+    if (!res.ok) return { error: `${url} answered ${res.status}` }
+    return { data: await res.json() }
+  } catch (e) {
+    return { error: `${url}: ${e?.name === 'AbortError' ? `no answer in ${timeoutMs / 1000} s` : e?.message || e}` }
   } finally {
     clearTimeout(t)
   }
@@ -75,56 +74,61 @@ function renderTable(kind, code, items, properties, langs) {
   )
 }
 
-// Resolve one directive to a table (or null to keep the directive).
-async function expandOne(kind, code, version, params, txServer) {
+// One include: { html } or { error }.
+async function expandOne(kind, code, params, server) {
   const limit = Number(params.limit) || 50
   const properties = (params.properties || 'code,display').split(',').map((s) => s.trim())
   const langs = params.langs ? params.langs.split(',').map((s) => s.trim()) : []
-
-  let items = null
-  if (kind === 'vsc') {
-    const vs = await fetchJson(
-      `${txServer}/ValueSet/${encodeURIComponent(code)}/$expand?count=${limit}&includeDesignations=true`
-    )
-    items = vs?.expansion?.contains?.slice(0, limit)
-  } else {
-    const cs = await fetchJson(`${txServer}/CodeSystem/${encodeURIComponent(code)}`)
-    items = cs?.concept?.slice(0, limit)
+  const url =
+    kind === 'vsc'
+      ? `${server}/ValueSet/${encodeURIComponent(code)}/$expand?count=${limit}&includeDesignations=true`
+      : `${server}/CodeSystem/${encodeURIComponent(code)}`
+  const { data, error } = await fetchJson(url)
+  if (error) return { error }
+  const items = (kind === 'vsc' ? data?.expansion?.contains : data?.concept)?.slice(0, limit)
+  if (!items?.length) {
+    return { error: kind === 'vsc' ? `${url} has no concepts in its expansion` : `${url} lists no concepts (content is not "complete"?)` }
   }
-  if (!items?.length) return null
-  return renderTable(kind, code, items, properties, langs)
+  return { html: renderTable(kind, code, items, properties, langs) }
 }
 
-export async function expandConceptMatrices(staging, txServer) {
-  if (!txServer) return
-  const cache = new Map()
-  const files = walkMarkdown(staging, { exclude: ['node_modules', 'public'] })
+const RULES = [['csc', CSC_RE], ['vsc', VSC_RE]]
+const keyOf = (kind, idv, paramStr) => `${kind}:${idv}:${paramStr || ''}`
 
+// Fill the includes of the given Markdown files in place. Only prose is filled: a
+// code block or inline code that shows an include is documenting it, and keeps
+// it as written. `mapProse(text, fn)` runs fn over the prose of text (it is
+// synchronous, so everything is fetched first). `warn(msg)` reports, and `name(file)`
+// says how a file is called in a report. Returns how many includes were filled.
+export async function fillTables(files, server, { mapProse, warn = () => {}, name = (f) => f }) {
+  server = String(server).replace(/\/$/, '')
+  const cache = new Map()
+  let filled = 0
   for (const file of files) {
     let text = fs.readFileSync(file, 'utf8')
     if (!/\{\{\s*(csc|vsc)\s*:/.test(text)) continue
 
-    // Only prose is expanded: a code block or inline code that shows the include is
-    // documenting it, and keeps it as written. Fetch first (async), then replace
-    // (mapProse takes a synchronous function).
     const prose = []
     mapProse(text, (s) => (prose.push(s), s))
-    const keyOf = (kind, idv, paramStr) => `${kind}:${idv}:${paramStr || ''}`
-    for (const [kind, RE] of [['csc', CSC_RE], ['vsc', VSC_RE]]) {
-      for (const [, idv, paramStr] of prose.flatMap((s) => [...s.matchAll(RE)])) {
+    for (const [kind, RE] of RULES) {
+      for (const [whole, idv, paramStr] of prose.flatMap((s) => [...s.matchAll(RE)])) {
         const key = keyOf(kind, idv, paramStr)
-        if (cache.has(key)) continue
-        const [code, version] = idv.split('|').map((s) => s.trim())
-        cache.set(key, await expandOne(kind, code, version, parseParams(paramStr), txServer))
+        if (!cache.has(key)) {
+          const code = idv.split('|')[0].trim()
+          cache.set(key, await expandOne(kind, code, parseParams(paramStr), server))
+        }
+        const got = cache.get(key)
+        if (got.error) warn(`${name(file)}: ${whole} was not filled: ${got.error}`)
       }
     }
     let changed = false
     text = mapProse(text, (s) => {
-      for (const [kind, RE] of [['csc', CSC_RE], ['vsc', VSC_RE]]) {
+      for (const [kind, RE] of RULES) {
         s = s.replace(RE, (whole, idv, paramStr) => {
-          const html = cache.get(keyOf(kind, idv, paramStr))
+          const html = cache.get(keyOf(kind, idv, paramStr))?.html
           if (!html) return whole
           changed = true
+          filled++
           return html
         })
       }
@@ -132,4 +136,5 @@ export async function expandConceptMatrices(staging, txServer) {
     })
     if (changed) fs.writeFileSync(file, text)
   }
+  return filled
 }
