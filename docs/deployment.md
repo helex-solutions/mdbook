@@ -175,8 +175,7 @@ it ([`src/forge.mjs`](../src/forge.mjs)):
 | Forgejo Actions or Woodpecker, on codeberg.org | `/<repo>/`, or `/` for a repo named `pages` | `https://<owner>.codeberg.page/<repo>/` |
 | Forgejo or Gitea on your own host | `/` | none: set `site.url` (and `site.base`) |
 
-The guess for GitLab and Codeberg comes with the release after v1.14.0 (written as
-`1.15.0` in the recipes below); with an older image, give the base path yourself
+The guess for GitLab and Codeberg came with v1.15.0; with an older image, give the base path yourself
 (`--base /<repo>/`), or the site is built for `/`.
 
 A `CNAME` file wins over the guess, as before; `site.base`, `--base` and `MDBOOK_BASE`
