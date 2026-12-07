@@ -237,19 +237,28 @@ nothing at all.
 **To publish a new mdbook version:**
 
 ```bash
-git tag -a v1.15.1 -m "…" && git push origin v1.15.1   # patch; v1.16.0 for features
+scripts/release.sh v1.15.1 --title "v1.15.1 — what changed"   # patch; v1.16.0 for features
 ```
+
+The script tags what `origin/main` is now, never the local checkout, and stops if `main`'s checks
+have not passed there. A tag on a commit that a force-push has since orphaned still builds, and
+produces an image of a tree the repository no longer has. That has happened. It drafts the release
+notes from the titles of the pull requests merged since the last tag and opens them in `$EDITOR`.
+Nothing is tagged until you have read them and answered `y`. `--notes FILE` uses notes you wrote,
+and `--dry-run` shows everything and does nothing.
 
 Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.15.1`, and
 `:latest` as well because that is a plain release number. A pre-release (`v2.0.0-rc1`) publishes
 its own tag and leaves `:latest` alone, so nobody gets a release candidate from an untagged pull.
-The *Docker image* workflow is still dispatchable by hand for a one-off build from a branch.
+The *Docker image* workflow is still dispatchable by hand for a one-off build from a branch. A
+pull request that changes the `Dockerfile` or that workflow runs it up to its smoke test, without
+publishing.
 
-Two things the tag push cannot do for you:
+Two things the script cannot do for you, and it reminds you of the first:
 
-- **Check the tag is on `main` before pushing it** — `git merge-base --is-ancestor v1.15.1 origin/main`.
-  A tag on a commit that a force-push has since orphaned still builds, and produces an image of a
-  tree the repository no longer has. That has happened.
+- **List the release on the Marketplace.** A release created from the command line is not listed
+  there. Open the release's edit page, tick *Publish this release to the GitHub Marketplace*, and
+  update it.
 - **Make a brand-new package public.** The first publish of a repository's image creates a
   *private* GHCR package, whatever the repository's own visibility, and the registry answers
   `unauthorized` rather than "not found" — which reads like a broken login. Flip it once, in the
