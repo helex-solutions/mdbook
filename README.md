@@ -127,7 +127,7 @@ each folder is a whole project. To start from nothing:
        steps:
          - uses: actions/checkout@v7
          - id: mdbook
-           uses: helex-solutions/mdbook@v1.16.0  # pin to a release tag (see Versioning)
+           uses: helex-solutions/mdbook@v1.16.1  # pin to a release tag (see Versioning)
            with: { project: . }
          - uses: actions/configure-pages@v6
          - uses: actions/upload-pages-artifact@v5
@@ -153,7 +153,7 @@ each folder is a whole project. To start from nothing:
 
 ### Versioning
 
-Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.16.0`) so your site builds are
+Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.16.1`) so your site builds are
 deterministic — `main` can move without silently redeploying your site. See the
 [releases](https://github.com/helex-solutions/mdbook/releases). Use `@main` only if you want the
 latest, unreleased changes.
@@ -234,13 +234,16 @@ page now lands on the nearest translated page above it, with a note. The rest is
 nothing until a site uses it: `translationOf:` to pair translations under other names, and
 `versions:` for several versions of one site (see [Versions](#versions)).
 
+`v1.16.1` changes only versioned sites: an older version's pages are marked `noindex` and get no
+`sitemap.xml`, and an older version may use `http-run` when it names no `proxy:` origins.
+
 Nothing else changes, and GitBook sites (`format: gitbook`, and anything auto-detected) need
 nothing at all.
 
 **To publish a new mdbook version:**
 
 ```bash
-scripts/release.sh v1.16.1 --title "v1.16.1 — what changed"   # patch; v1.17.0 for features
+scripts/release.sh v1.16.2 --title "v1.16.2 — what changed"   # patch; v1.17.0 for features
 ```
 
 The script tags what `origin/main` is now, never the local checkout, and stops if `main`'s checks
@@ -250,7 +253,7 @@ notes from the titles of the pull requests merged since the last tag and opens t
 Nothing is tagged until you have read them and answered `y`. `--notes FILE` uses notes you wrote,
 and `--dry-run` shows everything and does nothing.
 
-Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.16.1`, and
+Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.16.2`, and
 `:latest` as well because that is a plain release number. A pre-release (`v2.0.0-rc1`) publishes
 its own tag and leaves `:latest` alone, so nobody gets a release candidate from an untagged pull.
 The *Docker image* workflow is still dispatchable by hand for a one-off build from a branch. A
@@ -267,7 +270,7 @@ Two things the script cannot do for you, and it reminds you of the first:
   `unauthorized` rather than "not found" — which reads like a broken login. Flip it once, in the
   package's settings, and every later publish inherits it.
 
-Then bump `@v1.16.0` → `@v1.16.1` in each consumer's `.github/workflows/mdbook.yml` and push —
+Then bump `@v1.16.1` → `@v1.16.2` in each consumer's `.github/workflows/mdbook.yml` and push —
 a deliberate step, so upgrades are reviewed rather than automatic.
 
 ## Local preview
