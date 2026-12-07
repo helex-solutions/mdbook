@@ -83,6 +83,7 @@ function themeConfigFor(bundle, lang) {
     ...(bundle.openapi ? { openapi: bundle.openapi } : {}),
     ...(bundle.auth ? { auth: bundle.auth } : {}),
     ...(bundle.pdf ? { pdf: bundle.pdf } : {}),
+    ...(bundle.versions ? { versions: bundle.versions } : {}),
     outline: bundle.outline || [2, 3]
   }
 }
