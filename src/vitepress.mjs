@@ -207,6 +207,7 @@ export function createMdbookConfig(bundle, { plugins = [] } = {}) {
         portal: bundle.portal || false,
         spaceMounts: bundle.spaceMounts || null,
         spaceSlugs: bundle.spaceSlugs || null,
+        spaceLangSlugs: bundle.spaceLangSlugs || null,
         langs: bundle.langs || [],
         assetBase: bundle.assetBase || '/attachments',
         // Unset -> ```plantuml renders as a code block and nothing is fetched.

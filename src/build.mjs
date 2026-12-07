@@ -139,6 +139,7 @@ function makeBundle(cfg, model) {
     portal: model.portal || false,
     spaceMounts: model.spaceMounts || null,
     spaceSlugs: model.spaceSlugs || null,
+    spaceLangSlugs: model.spaceLangSlugs || null,
     logo: cfg.site.logo,
     mdbookDir: path.resolve(MDBOOK_SRC, '..'),
     outDir: cfg.build.out,

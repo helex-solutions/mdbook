@@ -569,7 +569,8 @@ A page with no translation does not send the switcher to a missing page: the swi
 the nearest page above it in the other language (a folder's page, or that language's home). In a
 portal that is the space's home in that language when the space has one. There a short note says
 the page the reader was on is not translated, with a link back to it; the note goes once they
-move on. These redirects are kept out of `sitemap.xml` and carry `noindex`.
+move on. These redirects are kept out of `sitemap.xml` and carry `noindex`. In a portal, a
+`page:` link on a translated page goes to the target's translation when it has one.
 
 **Card grids.** A bullet list tagged `{.card-grid}` renders as a responsive card grid. Each
 item may carry an image (cover), a heading (title), text (description) and links tagged
