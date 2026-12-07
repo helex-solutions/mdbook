@@ -23,15 +23,21 @@ Real sites built with mdbook — click a thumbnail for the live site (see
 </tr>
 </table>
 
+**Examples to start from.** [mdbook-examples](https://github.com/helex-solutions/mdbook-examples)
+has small, complete projects, from a single page to a private course, one per kind of site:
+rich pages, two languages, linked notes, a course with quizzes and slides, API references,
+a site with its own plugin, and a site built from an Owliki export. Copy a folder and
+change the text.
+
 ## Features
 
 - 🔎 **Search** — built-in local full-text search (no external service)
 - 🎨 **Skins** — swappable themes (`default`, `ocean`, `paper`, plus brand skins `helex`, `taltech`)
 - 🧭 **Menu** — nav & sidebar auto-generated from your content; extendable or overridable in config. On a plain folder tree each top-level section gets its own sidebar, folders sort before files, and a page can set `sidebarTitle` to keep its menu label short
-- 🧵 **Orientation at scale** — breadcrumbs above every page, and a **Related** block cross-linking the same document id across parallel trees (a spec ↔ its validation ↔ the story it traces from)
+- 🧵 **Orientation at scale** — breadcrumbs above every page, a **Related** block cross-linking the same document id across parallel trees (a spec ↔ its validation ↔ the story it traces from), and **prerequisites**: a page names what to read before it, shown above its text with the whole path, and the pages it leads to list it in turn
 - 🕸️ **Linked from + graph** — opt-in: under each page, the pages that link to it and a small graph of its neighbourhood, built from the links already in the text (see [Links between pages](#links-between-pages))
 - 📚 **Bibliography** — opt-in: `[@key]` citations resolved against a BibTeX file, numbered per page with a reference list (see [Bibliography](#bibliography))
-- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. six so far: `http-run` (a request the reader can run), `quiz` (a self-check), `math` (formulas), `wikilinks` (`[[Page]]` links), `feedback` ("was this page useful?") and `comments` (a discussion kept on your own server); see [Plugins](#plugins)
+- 🧩 **Plugins** — optional features shipped in `plugins/`, each off until a site turns it on. Eight so far: `http-run` (a request the reader can run), `quiz` (a self-check), `math` (formulas), `wikilinks` (`[[Page]]` links and `![[image]]` embeds), `feedback` ("was this page useful?"), `comments` (a discussion kept on your own server), `questionnaire` (a FHIR Questionnaire as a form, scored in the browser) and `grading` (quizzes checked and recorded on the server). A site can also keep plugins of its own in `.mdbook/plugins/`, and a plugin can add pages, such as a glossary or an index; see [Plugins](#plugins) and [A site's own plugins](#a-sites-own-plugins)
 - 🌍 **Multilingual** — first-class locales (default language at `/`, others under `/<lang>/`)
 - 🧩 **Owliki smart-text** — callouts, tabsets, links-list/grid-list, `+++` collapsibles, `page:`/`cs:`/`vs:`/`concept:` links, `files/` images, page icons, GitBook card tables
 - 📊 **Diagrams** — draw.io (including the wiki's versioned `{{drawio:name}}` macro, which always resolves to the newest saved version), Mermaid, and PlantUML (opt-in server, see `diagrams:`)
@@ -42,10 +48,11 @@ Real sites built with mdbook — click a thumbnail for the live site (see
 - 🔗 **Terminology** — `{{csc:}}`/`{{vsc:}}` concept tables fetched from a FHIR server at build time; `{{def:}}` renders an include card naming the definition
 - 🏷️ **SEO** — per-page titles/descriptions, `sitemap.xml`, canonical + Open Graph/Twitter tags, JSON-LD and `robots.txt`. Descriptions, languages and site URL are read from the Owliki export when authored (site URL also auto-detected in CI), with first-paragraph/CI inference as the fallback; page **tags** are emitted as `<meta name="keywords">`
 - 💬 **Comments** — optional [Giscus](https://giscus.app) (GitHub Discussions) box per page (see [Comments](#comments-github-discussions))
-- 🖥️ **Presentation mode** — a fullscreen, chrome-free view with prev/next controls for showing pages to an audience (see [Presentation mode](#presentation-mode))
+- 🖥️ **Presentation mode** — a fullscreen, chrome-free view with prev/next controls for showing pages to an audience; a page with `slides: true` is shown one slide at a time, so a whole talk can be one page (see [Presentation mode](#presentation-mode))
 - 🔍 **Zoom** — a −/+ control in the nav bar scales the article (80–200%, remembered per browser); pair it with `theme.wide` for dense reference tables
 - 🔐 **Authentication** — gate the site (or sections of it, or single pages) behind OpenID Connect (Keycloak), enforced server-side by `mdbook serve` (see [Authentication](#authentication))
 - 🗂️ **Multi-space portals** — compose several Owliki wiki-ssg exports into one site, each space mounted under its own section with its own sidebar and access rules (see [Multi-space portals](#multi-space-portals))
+- 🚀 **Publishing anywhere** — a GitHub Action for GitHub Pages, and an image that builds on GitLab CI, Codeberg (Forgejo Actions or Woodpecker) or a Forgejo server, guessing the base path and site URL from the CI it runs in (see [`docs/deployment.md`](docs/deployment.md#other-forges-gitlab-codeberg-forgejo-woodpecker))
 
 See [`docs/owliki-compatibility.md`](docs/owliki-compatibility.md) for the full
 Owliki → mdbook feature matrix.
@@ -85,6 +92,9 @@ in [Authentication](#authentication).
 
 ## Quick start — a new project
 
+The quickest start is a copy of one of the [examples](https://github.com/helex-solutions/mdbook-examples):
+each folder is a whole project. To start from nothing:
+
 1. **Add a `.mdbook/` config folder** to your content repo:
 
    ```yaml
@@ -116,7 +126,7 @@ in [Authentication](#authentication).
        steps:
          - uses: actions/checkout@v7
          - id: mdbook
-           uses: helex-solutions/mdbook@v1.14.0  # pin to a release tag (see Versioning)
+           uses: helex-solutions/mdbook@v1.15.0  # pin to a release tag (see Versioning)
            with: { project: . }
          - uses: actions/configure-pages@v6
          - uses: actions/upload-pages-artifact@v5
@@ -142,7 +152,7 @@ in [Authentication](#authentication).
 
 ### Versioning
 
-Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.14.0`) so your site builds are
+Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.15.0`) so your site builds are
 deterministic — `main` can move without silently redeploying your site. See the
 [releases](https://github.com/helex-solutions/mdbook/releases). Use `@main` only if you want the
 latest, unreleased changes.
@@ -199,23 +209,39 @@ Helex equivalent does not yet ship in a form a static site can use. Sites that n
 `resources/structure-definition/` — every wiki-published one — already saw the card and are
 unaffected.
 
+`v1.15.0` has one change every site with access rules should rebuild for: a protected page's
+text was also in a JavaScript chunk under `/assets/`, which `mdbook serve` handed to any reader
+the site default let in. The build now holds each chunk to its page's access; a site picks this up
+only when it is built again.
+
+Two changes publish more than before. An image kept beside the pages, rather than in
+`.gitbook/assets`, is copied into the site when a page shows it — until now it was dropped and its
+alt text shown — so upgrading publishes images existing pages already point at. And a cell merged
+with `||` keeps its text; markdown-it-attrs used to hide it.
+
+The rest is new and does nothing until a site uses it: `slides: true` for a talk on one page,
+`prerequisites:` in frontmatter, `![[image.png]]` embeds, score expressions in a questionnaire,
+plugins kept in the site's own `.mdbook/plugins/` (code from the site's repository now runs at
+build and at server start), plugins that add pages, and the base path and site URL guessed on
+GitLab, Codeberg and Forgejo (see [`docs/deployment.md`](docs/deployment.md)).
+
 Nothing else changes, and GitBook sites (`format: gitbook`, and anything auto-detected) need
 nothing at all.
 
 **To publish a new mdbook version:**
 
 ```bash
-git tag -a v1.14.1 -m "…" && git push origin v1.14.1   # patch; v1.15.0 for features
+git tag -a v1.15.1 -m "…" && git push origin v1.15.1   # patch; v1.16.0 for features
 ```
 
-Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.14.1`, and
+Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.15.1`, and
 `:latest` as well because that is a plain release number. A pre-release (`v2.0.0-rc1`) publishes
 its own tag and leaves `:latest` alone, so nobody gets a release candidate from an untagged pull.
 The *Docker image* workflow is still dispatchable by hand for a one-off build from a branch.
 
 Two things the tag push cannot do for you:
 
-- **Check the tag is on `main` before pushing it** — `git merge-base --is-ancestor v1.14.1 origin/main`.
+- **Check the tag is on `main` before pushing it** — `git merge-base --is-ancestor v1.15.1 origin/main`.
   A tag on a commit that a force-push has since orphaned still builds, and produces an image of a
   tree the repository no longer has. That has happened.
 - **Make a brand-new package public.** The first publish of a repository's image creates a
@@ -223,7 +249,7 @@ Two things the tag push cannot do for you:
   `unauthorized` rather than "not found" — which reads like a broken login. Flip it once, in the
   package's settings, and every later publish inherits it.
 
-Then bump `@v1.14.0` → `@v1.14.1` in each consumer's `.github/workflows/mdbook.yml` and push —
+Then bump `@v1.15.0` → `@v1.15.1` in each consumer's `.github/workflows/mdbook.yml` and push —
 a deliberate step, so upgrades are reviewed rather than automatic.
 
 ## Local preview
@@ -1718,6 +1744,10 @@ Real repositories you can copy from — each links the live site and its `.mdboo
 |---|---|---|---|
 | HL7 Lithuania Registry | `owliki` (en/lt) | <https://hl7.lt> | [HL7LT/hl7lt-website](https://github.com/HL7LT/hl7lt-website/blob/main/.mdbook/config.yml) |
 | Portfolio | `gitbook` | <https://helex-solutions.github.io/ib-portfolio/> | [helex-solutions/ib-portfolio](https://github.com/helex-solutions/ib-portfolio/blob/main/.mdbook/config.yml) |
+
+Smaller projects, one per feature, are in
+[helex-solutions/mdbook-examples](https://github.com/helex-solutions/mdbook-examples), each with
+its `.mdbook/config.yml` and a script that builds them all.
 
 Each config option, and a project that uses it:
 
