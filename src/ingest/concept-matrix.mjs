@@ -13,6 +13,7 @@
 // still applies.
 import fs from 'node:fs'
 import { walkMarkdown } from './util.mjs'
+import { mapProse } from './sanitize.mjs'
 
 const CSC_RE = /\{\{\s*csc\s*:\s*([^};]+?)\s*(?:;\s*(.*?))?\s*\}\}/g
 const VSC_RE = /\{\{\s*vsc\s*:\s*([^};]+?)\s*(?:;\s*(.*?))?\s*\}\}/g
@@ -102,24 +103,33 @@ export async function expandConceptMatrices(staging, txServer) {
   for (const file of files) {
     let text = fs.readFileSync(file, 'utf8')
     if (!/\{\{\s*(csc|vsc)\s*:/.test(text)) continue
-    let changed = false
 
+    // Only prose is expanded: a code block or inline code that shows the include is
+    // documenting it, and keeps it as written. Fetch first (async), then replace
+    // (mapProse takes a synchronous function).
+    const prose = []
+    mapProse(text, (s) => (prose.push(s), s))
+    const keyOf = (kind, idv, paramStr) => `${kind}:${idv}:${paramStr || ''}`
     for (const [kind, RE] of [['csc', CSC_RE], ['vsc', VSC_RE]]) {
-      const matches = [...text.matchAll(RE)]
-      for (const m of matches) {
-        const [whole, idv, paramStr] = m
+      for (const [, idv, paramStr] of prose.flatMap((s) => [...s.matchAll(RE)])) {
+        const key = keyOf(kind, idv, paramStr)
+        if (cache.has(key)) continue
         const [code, version] = idv.split('|').map((s) => s.trim())
-        const key = `${kind}:${idv}:${paramStr || ''}`
-        if (!cache.has(key)) {
-          cache.set(key, await expandOne(kind, code, version, parseParams(paramStr), txServer))
-        }
-        const html = cache.get(key)
-        if (html) {
-          text = text.replace(whole, html)
-          changed = true
-        }
+        cache.set(key, await expandOne(kind, code, version, parseParams(paramStr), txServer))
       }
     }
+    let changed = false
+    text = mapProse(text, (s) => {
+      for (const [kind, RE] of [['csc', CSC_RE], ['vsc', VSC_RE]]) {
+        s = s.replace(RE, (whole, idv, paramStr) => {
+          const html = cache.get(keyOf(kind, idv, paramStr))
+          if (!html) return whole
+          changed = true
+          return html
+        })
+      }
+      return s
+    })
     if (changed) fs.writeFileSync(file, text)
   }
 }
