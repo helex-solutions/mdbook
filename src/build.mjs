@@ -21,7 +21,7 @@ import { loadBibliography, applyBibliography } from './ingest/bibliography.mjs'
 import { buildPrerequisites } from './ingest/prerequisites.mjs'
 import { copyPageImages, makeFileFinder } from './ingest/page-images.mjs'
 import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
-import { addLocaleFallbacks } from './locale-fallbacks.mjs'
+import { addLocaleFallbacks, addTranslationPairs } from './locale-fallbacks.mjs'
 import { loadOpenapiSpecs, authFromSchemes } from './ingest/openapi.mjs'
 import { expandOpenapi } from './ingest/openapi-render.mjs'
 import yaml from 'js-yaml'
@@ -434,7 +434,7 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
     if (f.redirect) {
       fs.writeFileSync(
         dest,
-        `---\nredirect: ${f.redirect}\nsearch: false\naside: false\n---\n\nRedirecting to [${f.redirect}](${f.redirect})…\n`
+        `---\nredirect: ${f.redirect}\n${f.fallbackFrom ? `fallbackFrom: ${f.fallbackFrom}\n` : ''}search: false\naside: false\n---\n\nRedirecting to [${f.redirect}](${f.redirect})…\n`
       )
       continue
     }
@@ -765,6 +765,7 @@ async function prepare(projectRoot, overrides = {}) {
   })
   if (added.length) log(`plugins added ${pc.bold(added.length)} page(s)`)
   // After plugin pages, so a page a plugin adds in one language is covered too.
+  for (const problem of addTranslationPairs(model, { root: cfg.projectRoot })) log(pc.yellow(problem))
   addLocaleFallbacks(model)
   const staging = stageContent(cfg, model, openapiSpecs, plugins)
   await runStagedHooks(cfg, staging, plugins)

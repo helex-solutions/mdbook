@@ -228,7 +228,8 @@ GitLab, Codeberg and Forgejo (see [`docs/deployment.md`](docs/deployment.md)).
 The next release moves the concept tables (`{{csc:…}}`, `{{vsc:…}}`) into a plugin,
 `terminology`, off like the others. A wiki-export site that shows those tables adds one line,
 `plugins: { terminology: true }`, next to its `tx-server:`; until it does, the build says so and
-leaves the include as written.
+leaves the include as written. A switcher that used to land on a 404 for an untranslated page now
+lands on the nearest translated page above it, with a note.
 
 Nothing else changes, and GitBook sites (`format: gitbook`, and anything auto-detected) need
 nothing at all.
@@ -547,6 +548,18 @@ locales under `/<lang>/…` (VitePress i18n); a language switcher appears automa
 
 - *gitbook*: add a `<lang>/` subdirectory with its own `SUMMARY.md` + `README.md` + pages
   (e.g. `lt/…`). `.gitbook/assets` is shared; slugs are parallel (`/build` ↔ `/lt/build`).
+  Where a translation lives under another name, say so in its front matter, the way a link
+  would name the original (relative to the page, or from the project folder with a leading `/`):
+
+  ```markdown
+  ---
+  translationOf: ../../guide/start.md
+  ---
+  ```
+
+  The switcher then goes from `/guide/start` to `/lt/gidas/pradzia` and back. Pages naming the
+  same original are paired with each other too. A `translationOf` that names no page of the
+  site, or a page in the same language, is reported in the build log and ignored.
 - *owliki*: each language has its own slug (from `pages.json`), so routes differ
   (`/build` ↔ `/lt/versijos`). mdbook generates **redirect stubs** so the language switcher
   still lands on the correct translation. Per-locale menu labels/links come from `locales`
@@ -554,8 +567,9 @@ locales under `/<lang>/…` (VitePress i18n); a language switcher appears automa
 
 A page with no translation does not send the switcher to a missing page: the switcher lands on
 the nearest page above it in the other language (a folder's page, or that language's home). In a
-portal that is the space's home in that language when the space has one. These redirects are kept
-out of `sitemap.xml` and carry `noindex`.
+portal that is the space's home in that language when the space has one. There a short note says
+the page the reader was on is not translated, with a link back to it; the note goes once they
+move on. These redirects are kept out of `sitemap.xml` and carry `noindex`.
 
 **Card grids.** A bullet list tagged `{.card-grid}` renders as a responsive card grid. Each
 item may carry an image (cover), a heading (title), text (description) and links tagged
