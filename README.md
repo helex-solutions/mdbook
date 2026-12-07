@@ -51,6 +51,7 @@ change the text.
 - 🖥️ **Presentation mode** — a fullscreen, chrome-free view with prev/next controls for showing pages to an audience; a page with `slides: true` is shown one slide at a time, so a whole talk can be one page (see [Presentation mode](#presentation-mode))
 - 🔍 **Zoom** — a −/+ control in the nav bar scales the article (80–200%, remembered per browser); pair it with `theme.wide` for dense reference tables
 - 🔐 **Authentication** — gate the site (or sections of it, or single pages) behind OpenID Connect (Keycloak), enforced server-side by `mdbook serve` (see [Authentication](#authentication))
+- 🔢 **Versions** — several versions of one site, each under its own address (`/v1/`, `/v2/`), with a version switcher that keeps the reader on the same page and a note on older versions pointing at the current one (see [Versions](#versions))
 - 🗂️ **Multi-space portals** — compose several Owliki wiki-ssg exports into one site, each space mounted under its own section with its own sidebar and access rules (see [Multi-space portals](#multi-space-portals))
 - 🚀 **Publishing anywhere** — a GitHub Action for GitHub Pages, and an image that builds on GitLab CI, Codeberg (Forgejo Actions or Woodpecker) or a Forgejo server, guessing the base path and site URL from the CI it runs in (see [`docs/deployment.md`](docs/deployment.md#other-forges-gitlab-codeberg-forgejo-woodpecker))
 
@@ -303,6 +304,12 @@ source:
     - _templates               #   folder name -> the whole subtree
     - agents/notes             #   path -> matches from the content root
     - "*.draft.md"             #   `*` within a segment, `**` across segments
+
+versions:                      # several versions of the site (see Versions)
+  - name: v2                   #   this project, at the site's base; shown as its label
+    label: v2 (current)
+  - name: v1                   #   another project folder, at <base>v1/
+    path: versions/v1
 
 # PDF export — pages OUT as PDFs, via the md2pdf service. See PDF export below.
 # Unset means the feature does not exist for this site; there is no `pdf: true`.
@@ -996,6 +1003,40 @@ Owliki instances cannot collide, and access control composes: portal-level `auth
 mounted paths (`api/**`), a space's exported `ssg.auth` arrives as rules scoped to its mount,
 and per-page `access` works as everywhere else — one `acl.json`, one `serve` process, one login
 for the whole portal.
+
+## Versions
+
+Several versions of one site, each under its own address, with a version switcher in the top
+bar. List them in the config of the version that is current:
+
+```yaml
+versions:
+  - name: v2              # this project, served at the site's base
+    label: v2 (current)   # what the switcher shows; the name when left out
+  - name: v1              # another project folder, served at <base>v1/
+    path: versions/v1
+```
+
+- Each older version is a project folder of its own: its pages, its `SUMMARY.md`, and its own
+  `.mdbook/config.yml` if it needs one. Keep it beside the current pages (`versions/v1`) or
+  anywhere else; a folder inside the project is left out of the current version's pages.
+- `mdbook build` builds the current version, then each older one in a process of its own into
+  a folder of the same output (`v1/`), with the site's base and URL. No plugin or setting of
+  one version reaches another. A version whose name is also a page or folder of the current
+  version stops the build.
+- The switcher lands on the same page in the other version where it has one, otherwise on the
+  nearest page above it there, otherwise on that version's home. It reads which pages each
+  version has from `versions.json`, written next to the current version's home.
+- An older version's pages carry a note saying which version they belong to, with a link to the
+  same page in the current version.
+- Older versions are served as plain files. Access rules, PDF export and plugins with server
+  routes (`comments`, `feedback`, `grading`, `questionnaire`, `http-run`) work for the current
+  version only, so an older version that turns one on stops the build with a message naming it.
+- `mdbook dev` shows one version: the current one, or an older one with `--project versions/v1`.
+  The switcher there goes to each version's home.
+
+To freeze a version, copy the current pages into `versions/<name>/` before the next one starts,
+for example `git archive v1.0 | tar -x -C versions/v1`.
 
 ## Authentication
 

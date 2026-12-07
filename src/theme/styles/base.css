@@ -863,3 +863,35 @@ a.mdbook-graph-node:hover text {
 }
 .mdbook-untranslated a { font-weight: 500; }
 @media print { .mdbook-untranslated { display: none; } }
+
+/* Version switcher (top bar) and the note on an older version's pages. */
+.mdbook-version {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+}
+.mdbook-version select {
+  padding: 3px 22px 3px 8px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  background: var(--vp-c-bg-alt);
+  color: var(--vp-c-text-1);
+  font: inherit;
+  cursor: pointer;
+}
+.mdbook-version select:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: 1px; }
+.mdbook-version-label { display: none; }
+.mdbook-older-version {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--vp-c-tip-1);
+  background: var(--vp-c-tip-soft);
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.mdbook-older-version a { font-weight: 500; }
+@media print { .mdbook-version, .mdbook-older-version { display: none; } }

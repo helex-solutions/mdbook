@@ -22,6 +22,7 @@ import { buildPrerequisites } from './ingest/prerequisites.mjs'
 import { copyPageImages, makeFileFinder } from './ingest/page-images.mjs'
 import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
 import { addLocaleFallbacks, addTranslationPairs } from './locale-fallbacks.mjs'
+import { versionContext, buildOtherVersions, assertStaticVersion } from './versions.mjs'
 import { loadOpenapiSpecs, authFromSchemes } from './ingest/openapi.mjs'
 import { expandOpenapi } from './ingest/openapi-render.mjs'
 import yaml from 'js-yaml'
@@ -140,6 +141,8 @@ function makeBundle(cfg, model) {
     spaceMounts: model.spaceMounts || null,
     spaceSlugs: model.spaceSlugs || null,
     spaceLangSlugs: model.spaceLangSlugs || null,
+    // The version switcher: every version's address, and which one this is.
+    versions: cfg.versionOf || (cfg.versions ? versionContext(cfg.versions, cfg.site.base) : null),
     logo: cfg.site.logo,
     mdbookDir: path.resolve(MDBOOK_SRC, '..'),
     outDir: cfg.build.out,
@@ -682,6 +685,7 @@ async function writeVitepressProject(cfg, model, staging) {
   // Enabled plugins are imported by the generated files; with none enabled the
   // two files are exactly what they were before plugins existed.
   const plugins = await loadPlugins(cfg.plugins)
+  if (cfg.versionOf) assertStaticVersion(cfg, plugins)
   if (plugins.length) log(`plugins: ${plugins.map((p) => pc.bold(p.name)).join(', ')}`)
   fs.writeFileSync(path.join(vpDir, 'config.mjs'), configSource(factory, bundle, cfg.plugins))
 
@@ -842,6 +846,8 @@ export async function buildSite(projectRoot, overrides = {}) {
     const n = Object.keys(cfg.aclManifest.pages).length
     log(`auth: acl.json written (${n} protected page(s), ${cfg.aclManifest.rules.length} rule(s))`)
   }
+  // The current version is built; the others go into folders of its output.
+  if (cfg.versions) await buildOtherVersions(cfg, log)
   log(pc.green(`done -> ${cfg.build.out}`))
   return cfg.build.out
 }

@@ -52,6 +52,8 @@ async function main() {
   if (args.base) overrides.base = args.base
   if (args.port) overrides.port = args.port
   if (args.host !== undefined) overrides.host = args.host
+  // Set by the build of a versioned site for each older version it builds (src/versions.mjs).
+  if (process.env.MDBOOK_VERSION_CONTEXT) overrides.versionContext = JSON.parse(process.env.MDBOOK_VERSION_CONTEXT)
 
   if (cmd === 'build') {
     await buildSite(projectRoot, overrides)

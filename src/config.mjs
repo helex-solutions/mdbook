@@ -6,6 +6,7 @@ import path from 'node:path'
 import yaml from 'js-yaml'
 import { normalizeAuth, normalizeAccess } from './auth/config.mjs'
 import { normalizePdf } from './pdf/config.mjs'
+import { normalizeVersions, nestedVersionExcludes } from './versions.mjs'
 
 const CONFIG_NAMES = ['config.yml', 'config.yaml', 'config.json']
 
@@ -62,7 +63,10 @@ export function loadConfig(projectRoot, overrides = {}) {
       // Resolved last so they win over the spread. Auto-detected in CI.
       base: siteBase,
       // Canonical absolute URL (origin + base), used for sitemap/canonical/OG.
-      url: resolveSiteUrl({ explicit: data.site?.url, projectRoot, base: siteBase })
+      // An older version's comes from the site it is part of.
+      url: overrides.versionContext
+        ? overrides.versionContext.url || null
+        : resolveSiteUrl({ explicit: data.site?.url, projectRoot, base: siteBase })
     },
     source: {
       ...sourceDefaults,
@@ -119,12 +123,19 @@ export function loadConfig(projectRoot, overrides = {}) {
     comments: data.comments || null, // e.g. { provider: giscus, repo, repoId, category, categoryId }
     footer: data.footer || null, // site footer: { message, copyright } (inline HTML allowed)
     locales: data.locales || null, // resolved from content when null
+    // Several versions of the site (src/versions.mjs). An older version is built
+    // with the site's context (versionOf) and never builds versions of its own.
+    versions: overrides.versionContext ? null : normalizeVersions(data.versions, projectRoot),
+    versionOf: overrides.versionContext || null,
     build: {
       out: path.resolve(projectRoot, overrides.out || data.build?.out || '.mdbook/dist'),
       staging: path.resolve(projectRoot, data.build?.staging || '.mdbook/.cache/site'),
       cleanUrls: data.build?.cleanUrls ?? true
     }
   }
+  // Another version's folder inside this project is not part of this version.
+  const nested = nestedVersionExcludes(cfg.versions, projectRoot)
+  if (nested.length) cfg.source.exclude = [...(cfg.source.exclude || []), ...nested]
   // The try-it console's OIDC falls back to the site auth block, so one realm
   // and client id serve both, configured once.
   if (cfg.openapi && !cfg.openapi.auth && cfg.auth?.clientId && cfg.auth?.issuer) {
