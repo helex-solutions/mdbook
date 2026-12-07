@@ -850,3 +850,16 @@ a.mdbook-graph-node:hover text {
   background: var(--vp-c-brand-soft);
   border-radius: 4px;
 }
+
+/* The note on a page the language switcher fell back to (src/theme/untranslated.mjs). */
+.mdbook-untranslated {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--vp-c-warning-1);
+  background: var(--vp-c-warning-soft);
+  border-radius: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.mdbook-untranslated a { font-weight: 500; }
+@media print { .mdbook-untranslated { display: none; } }

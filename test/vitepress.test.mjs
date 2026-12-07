@@ -20,7 +20,8 @@ test('absImage: passthrough / resolve / null', () => {
 
 test('createMdbookConfig: sitemap + transformHead gated on siteUrl', () => {
   const withUrl = createMdbookConfig({ title: 'S', siteUrl: 'https://x.io/b/', langs: ['en'], defaultLang: 'en' })
-  assert.deepEqual(withUrl.sitemap, { hostname: 'https://x.io/b/' })
+  assert.equal(withUrl.sitemap.hostname, 'https://x.io/b/')
+  assert.equal(typeof withUrl.sitemap.transformItems, 'function')
   assert.equal(typeof withUrl.transformHead, 'function')
 
   const noUrl = createMdbookConfig({ title: 'S', langs: ['en'], defaultLang: 'en' })
@@ -52,6 +53,12 @@ test('seoHead: home is a WebSite / og:type website', () => {
   const tags = cfg.transformHead({ pageData: { relativePath: 'index.md', title: 'Home' } })
   assert.ok(find(tags, (t) => t[1].property === 'og:type' && t[1].content === 'website'))
   assert.equal(JSON.parse(find(tags, (t) => t[0] === 'script')[2])['@type'], 'WebSite')
+})
+
+test('seoHead: a redirect stub is noindex and carries no page tags', () => {
+  const cfg = createMdbookConfig({ title: 'Site', siteUrl: 'https://x.io/', cleanUrls: true, langs: ['en', 'lt'], defaultLang: 'en' })
+  const tags = cfg.transformHead({ pageData: { relativePath: 'lt/guide/start.md', title: '', frontmatter: { redirect: '/lt/' } } })
+  assert.deepEqual(tags, [['meta', { name: 'robots', content: 'noindex' }]])
 })
 
 test('seoHead: no image -> summary card, no og:image', () => {

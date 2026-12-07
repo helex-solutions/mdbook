@@ -31,6 +31,13 @@ export function mountFromPath(relativePath, { langs = [], mounts = [] } = {}) {
   return mounts.includes(first) ? first : null
 }
 
+// The locale folder a portal page sits in ('lt' for lt/handbook/x.md), or '' for
+// the default language, which has none.
+export function localeFromPath(relativePath, { langs = [], mounts = [] } = {}) {
+  const segs = String(relativePath || '').split('/')
+  return langs.includes(segs[0]) && !mounts.includes(segs[0]) && segs.length > 1 ? segs[0] : ''
+}
+
 export function owlikiLinks(md, opts = {}) {
   const web = (opts.web || '').replace(/\/$/, '')
   const txServer = (opts.txServer || '').replace(/\/$/, '')
@@ -44,7 +51,14 @@ export function owlikiLinks(md, opts = {}) {
         slugs: Object.fromEntries(
           Object.entries(opts.spaceSlugs || {}).map(([m, v]) => [m, new Set(v)])
         ),
-        byCode: opts.spaceMounts || {}
+        byCode: opts.spaceMounts || {},
+        // mount -> lang -> Set of slugs; absent in older bundles.
+        langSlugs: Object.fromEntries(
+          Object.entries(opts.spaceLangSlugs || {}).map(([m, byLang]) => [
+            m,
+            Object.fromEntries(Object.entries(byLang).map(([l, v]) => [l, new Set(v)]))
+          ])
+        )
       }
     : null
   const ctx = { web, txServer, langPrefix, spaceCode: opts.spaceCode, pageSlugs: new Set(opts.pageSlugs || []) }
@@ -57,7 +71,9 @@ export function owlikiLinks(md, opts = {}) {
     if (hrefIdx >= 0) {
       const raw = decodeURIComponent(token.attrs[hrefIdx][1])
       const mount = portal ? mountFromPath(env?.relativePath, portal) : null
-      const resolved = resolve(raw, { ...ctx, portal, mount })
+      // A translated page links to the page in its own language when there is one.
+      const lang = portal ? localeFromPath(env?.relativePath, portal) : ''
+      const resolved = resolve(raw, { ...ctx, portal, mount, lang })
       if (resolved != null) token.attrs[hrefIdx][1] = resolved
     }
     return defaultRender(tokens, idx, options, env, self)
@@ -68,7 +84,9 @@ export function owlikiLinks(md, opts = {}) {
 const FHIR_TYPE = { cs: 'CodeSystem', csv: 'CodeSystem', vs: 'ValueSet', vsv: 'ValueSet', ms: 'ConceptMap', msv: 'ConceptMap' }
 
 function resolve(href, ctx) {
-  const { web, txServer, langPrefix, spaceCode, pageSlugs, portal, mount } = ctx
+  const { web, txServer, langPrefix, spaceCode, pageSlugs, portal, mount, lang } = ctx
+  // In a portal: '/lt' when the page is in lt and so is the target, else ''.
+  const loc = (m, slug) => (lang && portal?.langSlugs?.[m]?.[lang]?.has(slug) ? `/${lang}` : '')
   const m = href.match(/^([a-z]+):(.+)$/i)
   if (!m) return null
   const scheme = m[1].toLowerCase()
@@ -81,13 +99,13 @@ function resolve(href, ctx) {
       const slug = rest.join('/')
       // On a portal a cross-space link stays internal when that space is mounted.
       const target = portal && (portal.byCode[space] || (portal.slugs[space] && space))
-      if (target && portal.slugs[target]?.has(slug)) return `/${target}/${slug}`
+      if (target && portal.slugs[target]?.has(slug)) return `${loc(target, slug)}/${target}/${slug}`
       return web ? `${web}/wiki/${space}/${slug}` : `${langPrefix}/${slug}`.replace(/\/+/g, '/')
     }
     // Same-space: internal link when the page exists in this build; otherwise
     // fall back to the page in the live wiki.
     if (portal && mount) {
-      if (portal.slugs[mount]?.has(value)) return `/${mount}/${value}`
+      if (portal.slugs[mount]?.has(value)) return `${loc(mount, value)}/${mount}/${value}`
       if (web && spaceCode) return `${web}/wiki/${spaceCode}/${value}`
       return `/${mount}/${value}`
     }

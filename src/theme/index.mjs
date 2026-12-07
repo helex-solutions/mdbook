@@ -15,6 +15,7 @@ import Zoom from './zoom.mjs'
 import Pdf from './pdf.mjs'
 import OpenApi from './openapi.mjs'
 import Auth from './auth.mjs'
+import Untranslated, { rememberFallback } from './untranslated.mjs'
 import { renderMermaid } from './mermaid.mjs'
 import { pluginSlot, pluginsOnPage } from './plugins.mjs'
 import './styles/base.css'
@@ -42,7 +43,7 @@ export default {
   Layout: () =>
     h(DefaultTheme.Layout, null, {
       'nav-bar-content-after': () => [h(Zoom), h(Pdf), h(Auth), ...pluginSlot('nav-bar-content-after')],
-      'doc-before': () => [h(Breadcrumbs), h(PrerequisitesBefore), ...pluginSlot('doc-before')],
+      'doc-before': () => [h(Untranslated), h(Breadcrumbs), h(PrerequisitesBefore), ...pluginSlot('doc-before')],
       'doc-after': () => [h(PrerequisitesNext), h(Related), h(Links), ...pluginSlot('doc-after'), h(Comments)],
       'layout-bottom': () => [h(Footer), h(Present), h(OpenApi), ...pluginSlot('layout-bottom')]
     }),
@@ -57,6 +58,7 @@ export default {
     const redirectIfNeeded = () => {
       const to = frontmatter.value?.redirect
       if (to && typeof window !== 'undefined') {
+        rememberFallback(frontmatter.value)
         router.go(withBase(to))
         return true
       }

@@ -8,8 +8,8 @@ import pc from 'picocolors'
 import { loadConfig, applySpaceConfig } from './config.mjs'
 import { ingestGitbook } from './ingest/gitbook.mjs'
 import { ingestOwliki } from './ingest/owliki.mjs'
-import { copyDir, makeExcluder } from './ingest/util.mjs'
-import { sanitizeOwlikiMarkdown, hardenMarkdown } from './ingest/sanitize.mjs'
+import { copyDir, makeExcluder, walkMarkdown } from './ingest/util.mjs'
+import { sanitizeOwlikiMarkdown, hardenMarkdown, mapProse } from './ingest/sanitize.mjs'
 import { buildDocIndex, relatedFor } from './ingest/related.mjs'
 import { fixStagedImages } from './ingest/images.mjs'
 import { transformGitbookCards } from './ingest/cards.mjs'
@@ -21,7 +21,7 @@ import { loadBibliography, applyBibliography } from './ingest/bibliography.mjs'
 import { buildPrerequisites } from './ingest/prerequisites.mjs'
 import { copyPageImages, makeFileFinder } from './ingest/page-images.mjs'
 import { expandDiagrams, readAttachmentIndex } from './ingest/drawio.mjs'
-import { expandConceptMatrices } from './ingest/concept-matrix.mjs'
+import { addLocaleFallbacks, addTranslationPairs } from './locale-fallbacks.mjs'
 import { loadOpenapiSpecs, authFromSchemes } from './ingest/openapi.mjs'
 import { expandOpenapi } from './ingest/openapi-render.mjs'
 import yaml from 'js-yaml'
@@ -99,6 +99,9 @@ function makeBundle(cfg, model) {
     description: cfg.site.description,
     base: cfg.site.base,
     siteUrl: cfg.site.url || null,
+    // Redirect stubs (a translation under another slug, or no translation): kept
+    // out of sitemap.xml, as they are not pages of their own.
+    redirectPages: model.contentFiles.filter((f) => f.redirect).map((f) => f.dest),
     image: cfg.site.image || cfg.site.logo || null, // social/OG image
     defaultLang: model.defaultLang,
     langs: model.langs,
@@ -136,6 +139,7 @@ function makeBundle(cfg, model) {
     portal: model.portal || false,
     spaceMounts: model.spaceMounts || null,
     spaceSlugs: model.spaceSlugs || null,
+    spaceLangSlugs: model.spaceLangSlugs || null,
     logo: cfg.site.logo,
     mdbookDir: path.resolve(MDBOOK_SRC, '..'),
     outDir: cfg.build.out,
@@ -431,7 +435,7 @@ export function stageContent(cfg, model, openapiSpecs = {}, plugins = []) {
     if (f.redirect) {
       fs.writeFileSync(
         dest,
-        `---\nredirect: ${f.redirect}\nsearch: false\naside: false\n---\n\nRedirecting to [${f.redirect}](${f.redirect})…\n`
+        `---\nredirect: ${f.redirect}\n${f.fallbackFrom ? `fallbackFrom: ${f.fallbackFrom}\n` : ''}search: false\naside: false\n---\n\nRedirecting to [${f.redirect}](${f.redirect})…\n`
       )
       continue
     }
@@ -761,14 +765,53 @@ async function prepare(projectRoot, overrides = {}) {
     warn: (msg) => log(pc.yellow(msg))
   })
   if (added.length) log(`plugins added ${pc.bold(added.length)} page(s)`)
+  // After plugin pages, so a page a plugin adds in one language is covered too.
+  for (const problem of addTranslationPairs(model, { root: cfg.projectRoot })) log(pc.yellow(problem))
+  addLocaleFallbacks(model)
   const staging = stageContent(cfg, model, openapiSpecs, plugins)
-  if (cfg.source.format === 'owliki' && cfg.txServer) {
-    log(`expanding {{csc}}/{{vsc}} from ${pc.dim(cfg.txServer)}`)
-    await expandConceptMatrices(staging, cfg.txServer)
-  }
+  await runStagedHooks(cfg, staging, plugins)
   reportDeadLinks(staging, model)
   await writeVitepressProject(cfg, model, staging)
   return { cfg, model, staging }
+}
+
+// Plugins' `staged` hooks: async work over the staged pages, after every page is
+// in place (plugin pages, embeds) and before VitePress reads them.
+async function runStagedHooks(cfg, staging, plugins) {
+  const files = walkMarkdown(staging, { exclude: ['node_modules', 'public', '.vitepress'] })
+  const nameOf = (file) => path.relative(staging, file).split(path.sep).join('/')
+  for (const p of plugins) {
+    if (typeof p.plugin.staged !== 'function') continue
+    await p.plugin.staged({
+      name: p.name,
+      options: p.options || {},
+      base: cfg.site.base || '/',
+      staging,
+      files,
+      nameOf,
+      mapProse,
+      txServer: cfg.txServer || null,
+      warn: (msg) => log(pc.yellow(`plugin "${p.name}": ${msg}`)),
+      log: (msg) => log(msg)
+    })
+  }
+  // Until v1.15, `tx-server` alone filled {{csc:}}/{{vsc:}} tables; now the
+  // terminology plugin does. Say so rather than silently showing cards.
+  if (cfg.txServer && !plugins.some((p) => p.name === 'terminology')) {
+    const withIncludes = files.filter((f) => {
+      let found = false
+      mapProse(fs.readFileSync(f, 'utf8'), (s) => ((found ||= /\{\{\s*(csc|vsc)\s*:/.test(s)), s))
+      return found
+    })
+    if (withIncludes.length) {
+      log(
+        pc.yellow(
+          `${withIncludes.length} page(s) include concept tables ({{csc:}}/{{vsc:}}), shown as cards: ` +
+            `tables come from the terminology plugin now. Add "plugins: { terminology: true }" to fill them from ${cfg.txServer}.`
+        )
+      )
+    }
+  }
 }
 
 export async function buildSite(projectRoot, overrides = {}) {

@@ -268,6 +268,7 @@ function ingestPortal(cfg) {
   const folderLabels = {}
   const spaceMounts = {}
   const spaceSlugs = {}
+  const spaceLangSlugs = {} // mount -> lang -> slugs, so a translated page links within its language
   const authRules = []
 
   for (const { mount, model } of spaces) {
@@ -281,6 +282,12 @@ function ingestPortal(cfg) {
           .filter((s) => s !== 'index')
       )
     ]
+    spaceLangSlugs[mount] = {}
+    for (const f of model.contentFiles) {
+      if (!f.dest?.endsWith('.md') || f.redirect || !f.lang) continue
+      const slug = f.dest.replace(/\.md$/, '').split('/').pop()
+      if (slug !== 'index') (spaceLangSlugs[mount][f.lang] ||= []).push(slug)
+    }
     for (const f of model.contentFiles) {
       const dest =
         f.lang === portalDefault
@@ -348,6 +355,7 @@ function ingestPortal(cfg) {
     folderLabels,
     spaceMounts,
     spaceSlugs,
+    spaceLangSlugs,
     authRules,
     contentFiles,
     attachmentDirs: spaces

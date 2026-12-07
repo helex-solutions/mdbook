@@ -138,3 +138,23 @@ test('portal markdown: page links and images resolve within the page mount', () 
   // A page outside any mount (portal home) keeps the flat asset base.
   assert.match(render('![p](files/61/a.png)', 'index.md'), /src="\/attachments\/61\/a.png"/)
 })
+
+test('portal markdown: a translated page links within its language where the target is translated', () => {
+  const md = new MarkdownIt({ html: true })
+  md.use(owlikiLinks, {
+    portal: true,
+    langs: ['en', 'lt'],
+    spaceSlugs: { handbook: ['hours', 'darbo-laikas', 'booking'], api: ['reference', 'nuoroda'] },
+    spaceLangSlugs: { handbook: { en: ['hours', 'booking'], lt: ['darbo-laikas', 'booking'] }, api: { en: ['reference'], lt: ['nuoroda'] } },
+    spaceMounts: {}
+  })
+  const render = (src, relativePath) => md.render(src, { relativePath })
+  assert.match(render('[x](page:darbo-laikas)', 'lt/handbook/sveiki.md'), /href="\/lt\/handbook\/darbo-laikas"/)
+  assert.match(render('[x](page:booking)', 'lt/handbook/sveiki.md'), /href="\/lt\/handbook\/booking"/)
+  // Not translated: the page in the default language.
+  assert.match(render('[x](page:hours)', 'lt/handbook/sveiki.md'), /href="\/handbook\/hours"/)
+  assert.match(render('[x](page:api/nuoroda)', 'lt/handbook/sveiki.md'), /href="\/lt\/api\/nuoroda"/)
+  assert.match(render('[x](page:api/reference)', 'lt/handbook/sveiki.md'), /href="\/api\/reference"/)
+  // A default-language page is unchanged.
+  assert.match(render('[x](page:booking)', 'handbook/welcome.md'), /href="\/handbook\/booking"/)
+})

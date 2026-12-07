@@ -94,6 +94,18 @@ export function routeFor(relativePath, cleanUrls) {
     .replace(/\.md$/, cleanUrls ? '' : '.html')
 }
 
+// sitemap.xml without the redirect stubs, as entries or as another language's link.
+export function sitemapConfig(bundle) {
+  const skip = new Set((bundle.redirectPages || []).map((d) => routeFor(d, bundle.cleanUrls ?? true)))
+  return {
+    hostname: bundle.siteUrl,
+    transformItems: (items) =>
+      items
+        .filter((i) => !skip.has(i.url))
+        .map((i) => (i.links ? { ...i, links: i.links.filter((l) => !skip.has(l.url)) } : i))
+  }
+}
+
 // Resolve an image path/URL to an absolute URL (needs the site URL for
 // site-relative paths). Returns null if it can't be made absolute.
 export function absImage(image, siteUrl) {
@@ -110,6 +122,8 @@ function seoHead(bundle) {
   const imageUrl = absImage(bundle.image, siteUrl)
   return (ctx) => {
     const pd = ctx.pageData || {}
+    // A redirect stub is not a page: keep it out of search engines.
+    if (pd.frontmatter?.redirect) return [['meta', { name: 'robots', content: 'noindex' }]]
     const title = pd.title || ctx.title || siteName
     const description = pd.description || ctx.description || siteDesc || ''
     const isHome = (pd.relativePath || '').replace(/(^|\/)index\.md$/, '$1') === ''
@@ -193,6 +207,7 @@ export function createMdbookConfig(bundle, { plugins = [] } = {}) {
         portal: bundle.portal || false,
         spaceMounts: bundle.spaceMounts || null,
         spaceSlugs: bundle.spaceSlugs || null,
+        spaceLangSlugs: bundle.spaceLangSlugs || null,
         langs: bundle.langs || [],
         assetBase: bundle.assetBase || '/attachments',
         // Unset -> ```plantuml renders as a code block and nothing is fetched.
@@ -215,7 +230,7 @@ export function createMdbookConfig(bundle, { plugins = [] } = {}) {
     ignoreDeadLinks: true,
     lastUpdated: true,
     // SEO: sitemap.xml (when the canonical URL is known) + per-page OG tags.
-    ...(bundle.siteUrl ? { sitemap: { hostname: bundle.siteUrl } } : {}),
+    ...(bundle.siteUrl ? { sitemap: sitemapConfig(bundle) } : {}),
     // Wide layout is a class on <html> rather than a body class so the stylesheet
     // can widen the fixed nav/sidebar too. Set from <head>, before first paint,
     // so a wide page never flashes at the default (narrow) measure.

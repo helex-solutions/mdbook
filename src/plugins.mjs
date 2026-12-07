@@ -19,6 +19,11 @@
 //   theme: './theme.mjs'     browser: a module, relative to the folder, whose
 //                            default export is { slots?, onPage? }
 //   clientOptions(options)   build: the part of the options the browser may see
+//   staged(ctx)              build, async: after every page is staged, before
+//                            VitePress reads them; ctx adds { staging, files,
+//                            nameOf, mapProse, txServer, warn, log } — files are
+//                            the staged Markdown files, mapProse(text, fn) runs
+//                            fn over the text outside code
 //   serve(ctx)               `mdbook serve` only: returns the handler for
 //                            /_plugin/<name>/…; ctx adds { auth, store, log,
 //                            kept, events } (see src/plugin-store.mjs)
