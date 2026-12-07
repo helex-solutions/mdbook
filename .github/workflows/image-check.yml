@@ -20,6 +20,7 @@ on:
       - 'package-lock.json'
       - 'bin/**'
       - 'src/**'
+      - 'plugins/**'
       - 'docker-entrypoint.sh'
       - '.github/workflows/image-check.yml'
 
