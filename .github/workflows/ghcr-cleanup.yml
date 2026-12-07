@@ -55,7 +55,7 @@ jobs:
   cleanup:
     # Self-hosted: GitHub-hosted minutes are budget-blocked org-wide, so a job
     # left on ubuntu-latest never starts and prunes nothing, silently.
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
     steps:
       - name: Prune old GHCR package versions
         uses: dataaxiom/ghcr-cleanup-action@v1
