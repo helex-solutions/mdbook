@@ -105,7 +105,12 @@ export function assertStaticVersion(cfg, plugins = []) {
   const needs = []
   if (cfg.auth) needs.push('auth (access rules)')
   if (cfg.pdf) needs.push('pdf (PDF export)')
-  for (const p of plugins) if (typeof p.plugin?.serve === 'function') needs.push(`the ${p.name} plugin (server routes)`)
+  for (const p of plugins) {
+    if (typeof p.plugin?.serve !== 'function') continue
+    // A plugin says when its server part is idle, e.g. http-run with no proxy origins.
+    const needsServer = typeof p.plugin.needsServer === 'function' ? p.plugin.needsServer(p.options || {}) : true
+    if (needsServer) needs.push(`the ${p.name} plugin (server routes)`)
+  }
   if (needs.length) {
     throw new Error(
       `version ${name} uses ${needs.join(', ')}, which mdbook serve provides only for the current version. ` +

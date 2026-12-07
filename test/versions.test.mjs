@@ -89,9 +89,27 @@ test('versions: an older version that needs mdbook serve stops the build', () =>
   )
 })
 
+test('versions: http-run without proxy origins runs in the browser, so an older version may use it', async () => {
+  const { default: httpRun } = await import('../plugins/http-run/index.mjs')
+  const ok = { versionOf: { name: 'v1' } }
+  assert.doesNotThrow(() => assertStaticVersion(ok, [{ name: 'http-run', plugin: httpRun, options: {} }]))
+  assert.throws(
+    () => assertStaticVersion(ok, [{ name: 'http-run', plugin: httpRun, options: { proxy: ['https://api.example.org'] } }]),
+    /the http-run plugin \(server routes\)/
+  )
+})
+
+test('versions: an older version is kept out of search engines; the current one is not', async () => {
+  const { isOlderVersion } = await import('../src/vitepress.mjs')
+  const versions = (name) => ({ versions: { name, current: 'v2', root: '/', list: [] } })
+  assert.equal(isOlderVersion(versions('v1')), true)
+  assert.equal(isOlderVersion(versions('v2')), false)
+  assert.equal(isOlderVersion({}), false)
+})
+
 test('versions: a build puts each version under its own address, with versions.json', { timeout: 240000 }, async () => {
   const root = project({
-    '.mdbook/config.yml': 'site:\n  title: Two versions\n  base: /docs/\nversions:\n  - name: v2\n  - name: v1\n    label: v1 (old)\n    path: versions/v1\n',
+    '.mdbook/config.yml': 'site:\n  title: Two versions\n  base: /docs/\n  url: https://docs.example.org/docs/\nversions:\n  - name: v2\n  - name: v1\n    label: v1 (old)\n    path: versions/v1\n',
     'README.md': '# Home v2\n',
     'SUMMARY.md': '# Summary\n\n* [Home](README.md)\n* [New](new.md)\n',
     'new.md': '# Only in v2\n',
@@ -116,7 +134,12 @@ test('versions: a build puts each version under its own address, with versions.j
   assert.match(old, /\/docs\/v1\/assets\//)
   assert.match(old, /<option value="v1" selected>v1 \(old\)<\/option>/)
   assert.match(old, /class="mdbook-older-version"/)
+  assert.match(old, /<meta name="robots" content="noindex, follow">/)
   const current = fs.readFileSync(path.join(out, 'new.html'), 'utf8')
   assert.match(current, /<option value="v2" selected>v2<\/option>/)
   assert.doesNotMatch(current, /mdbook-older-version/)
+  assert.doesNotMatch(current, /name="robots"/)
+  assert.ok(fs.existsSync(path.join(out, 'sitemap.xml')), 'the current version has a sitemap')
+  assert.ok(!fs.existsSync(path.join(out, 'v1/sitemap.xml')), 'an older version has none')
+  assert.doesNotMatch(fs.readFileSync(path.join(out, 'sitemap.xml'), 'utf8'), /\/v1\//)
 })

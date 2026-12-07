@@ -96,6 +96,10 @@ export function routeFor(relativePath, cleanUrls) {
 }
 
 // sitemap.xml without the redirect stubs, as entries or as another language's link.
+// An older version of a versioned site (src/versions.mjs): kept out of search
+// engines, so a search finds the current version's page rather than v1's.
+export const isOlderVersion = (bundle) => !!bundle.versions && bundle.versions.name !== bundle.versions.current
+
 export function sitemapConfig(bundle) {
   const skip = new Set((bundle.redirectPages || []).map((d) => routeFor(d, bundle.cleanUrls ?? true)))
   return {
@@ -125,6 +129,7 @@ function seoHead(bundle) {
     const pd = ctx.pageData || {}
     // A redirect stub is not a page: keep it out of search engines.
     if (pd.frontmatter?.redirect) return [['meta', { name: 'robots', content: 'noindex' }]]
+    const older = isOlderVersion(bundle) ? [['meta', { name: 'robots', content: 'noindex, follow' }]] : []
     const title = pd.title || ctx.title || siteName
     const description = pd.description || ctx.description || siteDesc || ''
     const isHome = (pd.relativePath || '').replace(/(^|\/)index\.md$/, '$1') === ''
@@ -187,7 +192,7 @@ function seoHead(bundle) {
           isPartOf: { '@type': 'WebSite', name: siteName, ...(siteUrl ? { url: siteUrl } : {}) }
         }
     tags.push(['script', { type: 'application/ld+json' }, JSON.stringify(ld)])
-    return tags
+    return [...older, ...tags]
   }
 }
 
@@ -231,7 +236,7 @@ export function createMdbookConfig(bundle, { plugins = [] } = {}) {
     ignoreDeadLinks: true,
     lastUpdated: true,
     // SEO: sitemap.xml (when the canonical URL is known) + per-page OG tags.
-    ...(bundle.siteUrl ? { sitemap: sitemapConfig(bundle) } : {}),
+    ...(bundle.siteUrl && !isOlderVersion(bundle) ? { sitemap: sitemapConfig(bundle) } : {}),
     // Wide layout is a class on <html> rather than a body class so the stylesheet
     // can widen the fixed nav/sidebar too. Set from <head>, before first paint,
     // so a wide page never flashes at the default (narrow) measure.
