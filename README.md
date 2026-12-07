@@ -127,7 +127,7 @@ each folder is a whole project. To start from nothing:
        steps:
          - uses: actions/checkout@v7
          - id: mdbook
-           uses: helex-solutions/mdbook@v1.15.0  # pin to a release tag (see Versioning)
+           uses: helex-solutions/mdbook@v1.16.0  # pin to a release tag (see Versioning)
            with: { project: . }
          - uses: actions/configure-pages@v6
          - uses: actions/upload-pages-artifact@v5
@@ -153,7 +153,7 @@ each folder is a whole project. To start from nothing:
 
 ### Versioning
 
-Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.15.0`) so your site builds are
+Pin the action to a **release tag** (e.g. `helex-solutions/mdbook@v1.16.0`) so your site builds are
 deterministic — `main` can move without silently redeploying your site. See the
 [releases](https://github.com/helex-solutions/mdbook/releases). Use `@main` only if you want the
 latest, unreleased changes.
@@ -226,11 +226,13 @@ plugins kept in the site's own `.mdbook/plugins/` (code from the site's reposito
 build and at server start), plugins that add pages, and the base path and site URL guessed on
 GitLab, Codeberg and Forgejo (see [`docs/deployment.md`](docs/deployment.md)).
 
-The next release moves the concept tables (`{{csc:…}}`, `{{vsc:…}}`) into a plugin,
-`terminology`, off like the others. A wiki-export site that shows those tables adds one line,
+`v1.16.0` moves the concept tables (`{{csc:…}}`, `{{vsc:…}}`) into a plugin, `terminology`, off
+like the others. A wiki-export site that shows those tables adds one line,
 `plugins: { terminology: true }`, next to its `tx-server:`; until it does, the build says so and
-leaves the include as written. A switcher that used to land on a 404 for an untranslated page now
-lands on the nearest translated page above it, with a note.
+leaves the include as written. A language switcher that used to land on a 404 for an untranslated
+page now lands on the nearest translated page above it, with a note. The rest is new and does
+nothing until a site uses it: `translationOf:` to pair translations under other names, and
+`versions:` for several versions of one site (see [Versions](#versions)).
 
 Nothing else changes, and GitBook sites (`format: gitbook`, and anything auto-detected) need
 nothing at all.
@@ -238,7 +240,7 @@ nothing at all.
 **To publish a new mdbook version:**
 
 ```bash
-scripts/release.sh v1.15.1 --title "v1.15.1 — what changed"   # patch; v1.16.0 for features
+scripts/release.sh v1.16.1 --title "v1.16.1 — what changed"   # patch; v1.17.0 for features
 ```
 
 The script tags what `origin/main` is now, never the local checkout, and stops if `main`'s checks
@@ -248,7 +250,7 @@ notes from the titles of the pull requests merged since the last tag and opens t
 Nothing is tagged until you have read them and answered `y`. `--notes FILE` uses notes you wrote,
 and `--dry-run` shows everything and does nothing.
 
-Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.15.1`, and
+Pushing the tag publishes the Docker image: `ghcr.io/helex-solutions/mdbook:1.16.1`, and
 `:latest` as well because that is a plain release number. A pre-release (`v2.0.0-rc1`) publishes
 its own tag and leaves `:latest` alone, so nobody gets a release candidate from an untagged pull.
 The *Docker image* workflow is still dispatchable by hand for a one-off build from a branch. A
@@ -265,7 +267,7 @@ Two things the script cannot do for you, and it reminds you of the first:
   `unauthorized` rather than "not found" — which reads like a broken login. Flip it once, in the
   package's settings, and every later publish inherits it.
 
-Then bump `@v1.15.0` → `@v1.15.1` in each consumer's `.github/workflows/mdbook.yml` and push —
+Then bump `@v1.16.0` → `@v1.16.1` in each consumer's `.github/workflows/mdbook.yml` and push —
 a deliberate step, so upgrades are reviewed rather than automatic.
 
 ## Local preview
