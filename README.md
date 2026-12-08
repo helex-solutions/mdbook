@@ -918,6 +918,19 @@ openapi:
       server: https://staging.example.com   # override for one spec
 ```
 
+### Fields start filled in
+
+The console fills each field from the document, so a reader can press **Send** at once and
+still change any value first. A parameter takes, in this order, its own `example`, the first
+of its `examples`, its schema's `example`, the first of the schema's `examples`, then the
+schema's `default`. The body takes its media type's `example` or the first of its `examples`.
+A field the document gives no value for stays empty.
+
+The body goes out with the media type the document names for it (`application/fhir+json`,
+`application/xml`), not always `application/json`. Parameters and request bodies may be
+`$ref`s to `components`; they are documented and offered in the console under their own
+names.
+
 ### Calling an API that sends no CORS headers
 
 An API served from the same origin as its own frontend has no reason to send CORS headers —

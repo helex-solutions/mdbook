@@ -38,7 +38,11 @@ function buildConsole(root, cfg) {
 
   const fields = {}
   const paramRows = params.map((p) => {
-    const input = el('input', { class: 'mdbook-tryit-input', placeholder: p.in + (p.required ? ' · required' : '') })
+    const input = el('input', {
+      class: 'mdbook-tryit-input',
+      value: p.example ?? '',
+      placeholder: p.in + (p.required ? ' · required' : '')
+    })
     fields[p.name] = { input, in: p.in }
     return el('label', { class: 'mdbook-tryit-field' }, [el('span', {}, p.name), input])
   })
@@ -66,7 +70,22 @@ function buildConsole(root, cfg) {
   const serverList = choices.length
     ? el('datalist', { id: listId }, choices.map((s) => el('option', { value: s })))
     : null
-  const bodyArea = hasBody ? el('textarea', { class: 'mdbook-tryit-body', rows: '6', placeholder: '{ }' }) : null
+  // The body's example arrives as JSON text: a string example is the body as
+  // written (XML, a form), anything else is shown indented.
+  const bodyType = root.dataset.bodyType || 'application/json'
+  let bodyText = ''
+  if (root.dataset.body) {
+    try {
+      const v = JSON.parse(root.dataset.body)
+      bodyText = typeof v === 'string' ? v : JSON.stringify(v, null, 2)
+    } catch {
+      bodyText = root.dataset.body
+    }
+  }
+  const bodyArea = hasBody
+    ? el('textarea', { class: 'mdbook-tryit-body', rows: String(Math.min(16, Math.max(6, bodyText.split('\n').length))), placeholder: '{ }' })
+    : null
+  if (bodyArea) bodyArea.value = bodyText
   const out = el('pre', { class: 'mdbook-tryit-out' })
   const authNote = el('span', { class: 'mdbook-tryit-auth' })
 
@@ -117,7 +136,7 @@ function buildConsole(root, cfg) {
     }
     const token = getToken()
     if (token) headers.authorization = `${token.tokenType} ${token.accessToken}`
-    if (hasBody && bodyArea.value.trim()) headers['content-type'] = 'application/json'
+    if (hasBody && bodyArea.value.trim()) headers['content-type'] = bodyType
 
     const started = performance.now()
     try {

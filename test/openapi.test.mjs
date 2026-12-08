@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { modelFromDocument, authFromSchemes, expandEnv, effectiveServers, resolverCause, withRetries, maskUrls } from '../src/ingest/openapi.mjs'
-import { expandOpenapi, parseAttrs, typeOf, selectOperations, sortOperations } from '../src/ingest/openapi-render.mjs'
+import { expandOpenapi, parseAttrs, typeOf, selectOperations, sortOperations, exampleOf, exampleText } from '../src/ingest/openapi-render.mjs'
 
 const DOC = {
   openapi: '3.1.0',
@@ -324,4 +324,109 @@ test('maskUrls: groups by problem, keeping the punctuation around the URL', () =
     'every URL in the line is masked, so two hosts still group as one problem'
   )
   assert.equal(maskUrls('no url here'), 'no url here')
+})
+
+// A document that leans on examples and shared components, as a hand-written
+// FHIR description does.
+const FHIR = modelFromDocument('fhir', {
+  openapi: '3.1.0',
+  info: { title: 'FHIR', version: '4.0.1' },
+  servers: [{ url: 'https://fhir.example.org/R4' }],
+  components: {
+    parameters: { count: { name: '_count', in: 'query', description: 'Page size', schema: { type: 'integer', default: 2 } } },
+    examples: { mari: { value: { resourceType: 'Patient', name: [{ family: 'Tamm' }] } } },
+    requestBodies: {
+      patient: { content: { 'application/fhir+json': { examples: { mari: { $ref: '#/components/examples/mari' } } } } }
+    }
+  },
+  paths: {
+    '/Patient': {
+      get: {
+        operationId: 'search',
+        parameters: [
+          { name: 'family', in: 'query', example: 'Smith' },
+          { name: 'birthdate', in: 'query', schema: { type: 'string', examples: ['1984-05-17'] } },
+          { name: 'gender', in: 'query', schema: { type: 'array', example: ['female', 'male'] } },
+          { name: 'note', in: 'query', schema: { type: 'string' } },
+          { $ref: '#/components/parameters/count' }
+        ],
+        responses: { 200: { description: 'ok' } }
+      }
+    },
+    '/Patient/$validate': {
+      post: { operationId: 'validate', requestBody: { $ref: '#/components/requestBodies/patient' }, responses: { 200: { description: 'ok' } } }
+    },
+    '/Binary': {
+      post: { operationId: 'binary', requestBody: { content: { 'text/plain': { schema: { type: 'string' } } } }, responses: { 200: { description: 'ok' } } }
+    }
+  }
+})
+
+const islandOf = (out) => {
+  const m = out.match(/<div class="mdbook-tryit"[^>]*>/)
+  assert.ok(m, 'console island present')
+  const dataset = {}
+  for (const [, k, v] of m[0].matchAll(/data-([a-z-]+)="([^"]*)"/g)) {
+    dataset[k] = v.replace(/&#10;/g, '\n').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&')
+  }
+  return dataset
+}
+
+test('exampleOf: own example, then examples, then schema example, schema examples, default', () => {
+  const [family, birthdate, gender, note] = FHIR.operations.find((o) => o.operationId === 'search').parameters
+  assert.equal(exampleOf(family, FHIR), 'Smith')
+  assert.equal(exampleOf(birthdate, FHIR), '1984-05-17')
+  assert.deepEqual(exampleOf(gender, FHIR), ['female', 'male'])
+  assert.equal(exampleOf(note, FHIR), undefined)
+  assert.equal(exampleOf({ $ref: '#/components/parameters/count' }, FHIR), 2)
+  assert.equal(exampleOf({ example: false }, FHIR), false, 'a falsy example is still an example')
+})
+
+test('exampleText: what a reader would type', () => {
+  assert.equal(exampleText('Smith'), 'Smith')
+  assert.equal(exampleText(2), '2')
+  assert.equal(exampleText(['female', 'male']), 'female,male')
+  assert.equal(exampleText({ a: 1 }), '{"a":1}')
+  assert.equal(exampleText(undefined), '')
+})
+
+test('expandOpenapi: console fields start with the document examples', () => {
+  const out = expandOpenapi('{% openapi src="fhir" operation="search" %}', { fhir: FHIR })
+  const params = JSON.parse(islandOf(out).params)
+  assert.deepEqual(
+    params.map((p) => [p.name, p.example]),
+    [['family', 'Smith'], ['birthdate', '1984-05-17'], ['gender', 'female,male'], ['note', undefined], ['_count', '2']]
+  )
+})
+
+test('expandOpenapi: a $ref parameter renders under its real name', () => {
+  const out = expandOpenapi('{% openapi src="fhir" operation="search" %}', { fhir: FHIR })
+  assert.match(out, /\| `_count` \| query \| integer \| no \| Page size \|/)
+  assert.doesNotMatch(out, /\| `` \|/, 'no nameless row')
+})
+
+test('expandOpenapi: the body example and its media type travel to the console', () => {
+  const out = expandOpenapi('{% openapi src="fhir" operation="validate" %}', { fhir: FHIR })
+  const data = islandOf(out)
+  assert.equal(data['body-type'], 'application/fhir+json')
+  assert.deepEqual(JSON.parse(data.body), { resourceType: 'Patient', name: [{ family: 'Tamm' }] })
+  assert.match(out, /\*\*Request body\*\* — `application\/fhir\+json`/, 'a $ref body is documented too')
+})
+
+test('expandOpenapi: an island stays on one line whatever the example holds', () => {
+  const doc = structuredClone(FHIR.doc)
+  doc.paths['/Binary'].post.requestBody.content['text/plain'].example = 'line one\n\nline "two" <b>&</b>'
+  const out = expandOpenapi('{% openapi src="fhir" operation="binary" %}', { fhir: modelFromDocument('fhir', doc) })
+  const line = out.split('\n').find((l) => l.startsWith('<div class="mdbook-tryit"'))
+  assert.ok(line.endsWith('></div>'), 'the whole island is one line, so markdown keeps it as one HTML block')
+  const data = islandOf(out)
+  assert.equal(data['body-type'], 'text/plain')
+  assert.equal(JSON.parse(data.body), 'line one\n\nline "two" <b>&</b>')
+})
+
+test('expandOpenapi: no example means no body attribute', () => {
+  const out = expandOpenapi('{% openapi src="fhir" operation="binary" %}', { fhir: FHIR })
+  const data = islandOf(out)
+  assert.equal(data['body-type'], 'text/plain')
+  assert.equal(data.body, undefined)
 })
