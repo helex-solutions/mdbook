@@ -190,7 +190,7 @@ GitHub is told apart by `GITHUB_SERVER_URL`.
 ```yaml
 pages:
   image:
-    name: ghcr.io/helex-solutions/mdbook:1.16.1
+    name: ghcr.io/helex-solutions/mdbook:1.16.2
     entrypoint: [""]          # the image's own entrypoint starts the server
   script:
     - mdbook build --project . --out public
@@ -213,7 +213,7 @@ on: { push: { branches: [main] } }
 jobs:
   site:
     runs-on: docker
-    container: { image: ghcr.io/helex-solutions/mdbook:1.16.1, options: --user root }
+    container: { image: ghcr.io/helex-solutions/mdbook:1.16.2, options: --user root }
     steps:
       - uses: actions/checkout@v4
       - run: mdbook build --project . --out public
@@ -234,7 +234,7 @@ been tried on a live Forgejo instance.
 ```yaml
 steps:
   - name: site
-    image: ghcr.io/helex-solutions/mdbook:1.16.1
+    image: ghcr.io/helex-solutions/mdbook:1.16.2
     commands:
       - mdbook build --project . --out public
 ```
