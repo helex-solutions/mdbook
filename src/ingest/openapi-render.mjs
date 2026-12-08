@@ -46,6 +46,40 @@ export function deref(schema, model, seen = 0) {
   return node ? deref(node, model, seen + 1) : schema
 }
 
+// The value an OpenAPI document offers for a parameter or a body, in the order
+// the specification ranks them: the object's own `example`, the first of its
+// `examples` (a 3.x Example Object, possibly a $ref), then the schema's
+// `example`, the first of its 3.1 `examples` array, and last its `default`.
+// `undefined` when the document offers nothing.
+export function exampleOf(node, model) {
+  const holder = deref(node, model)
+  if (!holder) return undefined
+  if (holder.example !== undefined) return holder.example
+  const first = holder.examples && !Array.isArray(holder.examples) ? Object.values(holder.examples)[0] : undefined
+  if (first !== undefined) {
+    const ex = deref(first, model)
+    if (ex?.value !== undefined) return ex.value
+  }
+  const schema = deref(holder.schema, model)
+  if (schema?.example !== undefined) return schema.example
+  if (Array.isArray(schema?.examples) && schema.examples.length) return schema.examples[0]
+  return schema?.default
+}
+
+// An example as the text a reader would type: strings as they are, arrays as a
+// comma-separated list (the default `form` style), anything else as JSON.
+export function exampleText(value) {
+  if (value === undefined || value === null) return ''
+  if (typeof value === 'string') return value
+  if (Array.isArray(value) && value.every((v) => typeof v !== 'object')) return value.join(',')
+  return JSON.stringify(value)
+}
+
+// Text inside an HTML attribute that must stay on the island's single line:
+// markdown ends an HTML block at a blank line, so newlines are encoded too.
+const attr = (v) =>
+  String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '&#10;')
+
 // A readable type for a schema. A $ref renders as its name, never expanded.
 export function typeOf(schema, depth = 0) {
   if (!schema || depth > 4) return ''
@@ -160,12 +194,17 @@ function renderOperation(op, model, opts) {
   if (op.deprecated) out.push('> **Deprecated**', '')
   if (op.summary) out.push(`_${op.summary}_`, '')
 
+  // Parameters and the body may be internal $refs (`#/components/parameters/…`,
+  // `#/components/requestBodies/…`); bundle() leaves those in place.
+  const parameters = (op.parameters || []).map((p) => deref(p, model)).filter(Boolean)
+  const requestBody = deref(op.requestBody, model)
+
   // Everything below the heading is the "detail" — optionally collapsed.
   const detail = []
   if (op.description) detail.push(op.description, '')
-  const p = paramTable(op.parameters)
+  const p = paramTable(parameters)
   if (p) detail.push(p)
-  const b = bodyTable(op.requestBody, model)
+  const b = bodyTable(requestBody, model)
   if (b) detail.push(b)
   const r = responseTable(op.responses)
   if (r) detail.push(r)
@@ -174,14 +213,25 @@ function renderOperation(op, model, opts) {
     // The parameters travel as data rather than being scraped back out of the
     // rendered table — the table is for humans and its shape may change.
     const server = op.servers?.[0]?.url || model.servers?.[0]?.url || ''
-    const params = (op.parameters || [])
+    // Each field starts with the document's example, so a reader can press Send
+    // at once and still change any value first.
+    const params = parameters
       .filter((p) => ['path', 'query', 'header'].includes(p.in))
-      .map((p) => ({ name: p.name, in: p.in, required: !!p.required }))
-    const data = JSON.stringify(params).replace(/"/g, '&quot;')
+      .map((p) => {
+        const value = exampleText(exampleOf(p, model))
+        return { name: p.name, in: p.in, required: !!p.required, ...(value ? { example: value } : {}) }
+      })
+    // The body goes out with the media type the document names for it, so an API
+    // that wants application/fhir+json or application/xml receives that.
+    const bodyType = Object.keys(requestBody?.content || {})[0] || ''
+    const bodyExample = bodyType ? exampleOf(requestBody.content[bodyType], model) : undefined
+    const bodyAttrs =
+      (bodyType ? ` data-body-type="${attr(bodyType)}"` : '') +
+      (bodyExample !== undefined ? ` data-body="${attr(JSON.stringify(bodyExample))}"` : '')
     detail.push(
       `<div class="mdbook-tryit" data-spec="${model.name}" data-method="${op.method}" ` +
         `data-path="${encodeURI(op.path)}" data-server="${encodeURI(server)}" ` +
-        `data-params="${data}"></div>`,
+        `data-params="${attr(JSON.stringify(params))}"${bodyAttrs}></div>`,
       ''
     )
   }
