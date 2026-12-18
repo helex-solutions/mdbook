@@ -216,12 +216,13 @@ The arrow to the host server is the host's code. mdbook only calls the function 
 - **PlantUML** renders only when `options.diagrams.plantumlServer` is set by the host. The
   site's `.mdbook/config.yml` is never read in preview. When it is set, the `<img>` points at
   `{server}/svg/{encoded}` exactly as `src/markdown/diagrams.mjs` does for a site build.
-  Documents in a host application must use a self-hosted server (contract D-F), so preview
-  refuses the known public renderers. A server is refused if its hostname is, or ends in
-  `.` followed by, one of: `plantuml.com`, `kroki.io`, `planttext.com`, `plantuml.online`.
-  A refused server is treated as unset and adds a `PLANTUML_PUBLIC_REFUSED` warning.
+  PlantUML is used only with a self-hosted server (contract D-F), so no build and no preview
+  ever uses a public renderer. A server is refused if its hostname is one of the following,
+  or ends in `.` followed by one of them: `plantuml.com`, `kroki.io`, `planttext.com`,
+  `plantuml.online`. A refused server is treated as unset and adds a
+  `PLANTUML_PUBLIC_REFUSED` warning. The same refusal applies to a site build (§3).
   - The denylist is best effort: it cannot recognise a public renderer under another name.
-    The host is responsible for passing only its own server.
+    The host (or, for a site, its author) is responsible for naming only its own server.
   - When unset or refused, the fence
   renders as its source in a `<pre>`, preceded by a note, "PlantUML diagram not rendered: no
   diagram server is configured", and **no request is made**. Source text sent to a configured
@@ -312,7 +313,9 @@ comments. The sanitiser removes comments, so `renderMarkdown` records each marke
 ### 1.7 Performance
 
 Measured by the CI job `preview-perf` in this repository, which is the S4 evidence for A-19.
-It runs on a Linux x86-64 runner with at least 4 vCPU and 16 GB RAM, using the Playwright
+It **requires** a Linux x86-64 runner with at least 4 vCPU and 16 GB RAM (larger than a
+standard hosted runner for a private repository; which runner provides it is open question
+5), using the Playwright
 Chromium build pinned in `package.json`, with no CPU throttling and one preview on the page.
 The job prints the figures and fails when a target is missed. Results on a developer machine
 are informative only.
@@ -355,7 +358,9 @@ DOC.20 token checks): the test reads the **raw source character** before `$`. So
 escaped backslash, then `$U`) is plain text, although CommonMark escaping would read it as a
 literal backslash followed by a variable. Every implementation that finds variable ids in a
 document (this renderer, the converter, the DOC.20 save check) uses this raw reading, so they
-agree on which ids a document contains.
+agree on which ids a document contains. The other half of the left boundary, "not preceded
+by a word character", uses the Unicode definition in §2.2 rule 4 (letters `L*`, digits `Nd`,
+`_`), also shared by all three.
 
 ### 2.2 Parsing rules
 
@@ -391,7 +396,10 @@ The rules, in order of precedence:
 4. **Variable** (`mdbook_var`, registered with `md.inline.ruler.before('escape', …)`) matches
    `$` + 36 characters in the canonical pattern of the token table, and nothing else:
    - The character before `$` (read from the source) is not a backslash and not a word
-     character (`[A-Za-z0-9_]`). So `abc$3fa8…` and `US$3fa8…` stay text.
+     character. A word character is any Unicode letter (general categories `L*`), any decimal
+     digit (`Nd`) or `_`, as a regex `[\p{L}\p{Nd}_]` with the `u` flag. This is the same
+     definition DOC.20 and the converter use. So `abc$3fa8…`, `US$3fa8…`, `ö$3fa8…` and
+     `ж$3fa8…` stay text.
    - Uppercase hex, missing hyphens, a 35-character id, or braces (`${…}`) stay text.
    - What follows the 36th character is not checked, as the contract defines no right
      boundary. `$<uuid>0` is a chip followed by the text `0`. Open question 3 asks whether to
@@ -529,7 +537,7 @@ diagrams:
 
 | Key | Status | Default | Meaning |
 |---|---|---|---|
-| `diagrams.plantumlServer` | unchanged | none | As today. The README example changes from the public server to a self-hosted placeholder, and the text recommends a self-hosted server. **Decision:** a site build of public documentation may name any server, including a public renderer: its pages are published by their author, who chooses where the source goes. The self-hosted-only rule of contract D-F applies to documents in host applications, and preview enforces it by using only the host-passed server and refusing known public renderers (§1.4). |
+| `diagrams.plantumlServer` | changed | none | Must name a self-hosted server (contract D-F). A server on the public-renderer denylist of §1.4 is refused with a build warning (`PLANTUML_PUBLIC_REFUSED`), and is treated as unset: PlantUML fences render as code and nothing is fetched. This **changes behaviour** for a site that names the public server today, so the release notes call it out. The README example changes from the public server to a self-hosted placeholder. Whether public documentation sites may use a public renderer is open question 4. |
 | `diagrams.drawioViewer` | new | none | The URL of a self-hosted draw.io viewer script. When set, a `.drawio` asset renders read-only in the browser. Unset means exported images only. Hostnames under `diagrams.net`, `draw.io` or `jgraph.com` are refused with a build warning, for the same reason as the public PlantUML server: every reader's browser would fetch third-party script. |
 | `variables`, `variableResolver`, `variableValues` | rejected | — | §2.5. |
 
@@ -538,7 +546,7 @@ Preview reads no config file. The host passes `diagrams` as an option with the s
 Today the diagrams block is normalised inline in `normalizeConfig` (`src/config.mjs`, the
 `diagrams:` entry and the `ssg` fallback). The implementation extracts that code into a new
 `normalizeDiagrams()` in `src/markdown/diagrams.mjs`. `normalizeConfig` and the preview both
-call it, and only the preview applies the public-renderer refusal.
+call it, so a site build and the preview refuse public renderers in the same way.
 
 ## 4. Drawing standards
 
@@ -548,7 +556,7 @@ keeps every drawing as an image in v1, and nothing is redrawn automatically.
 | Drawing | Standard | Rendering | Why |
 |---|---|---|---|
 | Flowcharts, sequences, states, entity relationships, timelines, simple architecture | **Mermaid** (preferred) | In the browser. No server. | Text that diffs and versions well. Renders the same in a site, a preview and a PDF. Needs no service. |
-| Diagram kinds Mermaid lacks (detailed UML class/component/deployment, Gantt with resources) | **PlantUML**, allowed | In a host application, only through the self-hosted server the host passes (preview). A site of public documentation may name any server in `diagrams.plantumlServer` (§3). | Richer UML. The rendering server sees the source, so for application documents it must be one the organisation runs. |
+| Diagram kinds Mermaid lacks (detailed UML class/component/deployment, Gantt with resources) | **PlantUML**, allowed | Only through a self-hosted server: the one the host passes (preview) or `diagrams.plantumlServer` (site). Without one, the fence renders as code. | Richer UML. The rendering server sees the source, so it must be one the organisation runs. |
 | Other drawings: floor plans, anatomical sketches, free layouts, annotated figures | **draw.io**, stored as `.drawio` with an exported `.drawio.svg` or `.drawio.png` beside it | The exported image everywhere. Interactive only with a self-hosted `drawioViewer`. | An open format with a free editor. The exported image works with no viewer at all. |
 | Photographs, scans, signatures, charts that are data pictures | **Image** (PNG/JPEG/SVG) | `<img>` | Not a drawing to redraw. Images stay images. |
 
@@ -574,7 +582,7 @@ value that appears in no fixture Markdown.
 | A-01 | Markdown ``x `{{obf:PERSON-2}}` and `$U` y`` | `renderMarkdown` | Output contains `<code>{{obf:PERSON-2}}</code>` and `<code>$U</code>`, no `mdbook-obf` and no `mdbook-var` element | E-UNIT `test/preview-tokens.test.mjs` | S1 |
 | A-02 | A fenced block (```` ```text ```` and ```` ```mermaid ````) containing `{{obf:PERSON-2}}` and `$U` | `renderMarkdown` | No `mdbook-obf` / `mdbook-var` element. The fence text contains both tokens literally. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
 | A-03 | Markdown `cost \$U` | `renderMarkdown` | Output text is `cost $U`. No `mdbook-var` element. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
-| A-04 | Each of: `$3FA85F64-5717-4562-B3FC-2C963F66AFA6`, `$3fa85f64571745621b3fc2c963f66afa6`, `$3fa85f64-5717-4562-b3fc-2c963f66afa`, `a$U`, `\\$U` | `renderMarkdown` | Each renders as plain text equal to the input after markdown escaping (`\\$U` shows as `\$U`). No `mdbook-var` element. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
+| A-04 | Each of: `$3FA85F64-5717-4562-B3FC-2C963F66AFA6`, `$3fa85f64571745621b3fc2c963f66afa6`, `$3fa85f64-5717-4562-b3fc-2c963f66afa`, `a$U`, `ö$U`, `ж$U`, `٣$U`, `\\$U` | `renderMarkdown` | Each renders as plain text equal to the input after markdown escaping (`\\$U` shows as `\$U`). No `mdbook-var` element. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
 | A-05 | Each of: `{{obf:person-2}}`, `{{ obf:PERSON-2 }}`, `{{obf:}}`, `\{{obf:PERSON-2}}` | `renderMarkdown` | No `mdbook-obf` element. The first three render as literal inline code, the fourth as plain text. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
 | A-06 | `Name {{obf:PERSON-2}}, id $U` with `variableLabels: { U: 'Patient name' }` | `renderMarkdown` | One `span.mdbook-obf[data-obf-label="PERSON-2"]` whose text content is `Hidden data: PERSON-2`. One `span.mdbook-var[data-var-id=U][data-var-state="label"]` whose text content is `Patient name (variable, value not shown)`. No element in either chip has `aria-hidden`. `meta.variables = [U]`, `meta.hiddenLabels = ['PERSON-2']`. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
 | A-07 | `<mdbook-preview>` with the A-06 Markdown and a `variableResolver` spy that returns `{ label: 'Patient name', value: 'SENTINEL-7f3a' }` for **any** id it is given | Rendered and resolver settled | The spy was called exactly once, with `[U]` only. The obf chip shows `PERSON-2`. The shadow root's text contains `SENTINEL-7f3a` exactly once, inside the `mdbook-var` chip. The chip's accessible name (Playwright `ariaSnapshot`) contains it exactly once. | E-UI `test-ui/preview.spec.mjs` | S4 |
@@ -595,6 +603,14 @@ value that appears in no fixture Markdown.
 | A-22 | `test/fixtures/preview/parity.md` | Rendered by a site build and by `renderMarkdown` | After exactly the six normalisations listed in §1.2, the article HTML of both is equal. A tabset in the preview switches tabs when a tab label is clicked (checked in A-17's page). | E-BUILD `test/preview-parity.test.mjs` | S2 |
 | A-23 | `<mdbook-preview>` with no `print-variables` attribute and a resolved variable (and, separately, `print-variables="shown"`) | `page.emulateMedia({ media: 'print' })` | With no attribute, the chip's visible text is its label, not the value. With `shown`, the value is visible. The obf chip shows `PERSON-2` in both. | E-UI `test-ui/preview.spec.mjs` | S4 |
 | A-24 | A resolved element | `variableResolver` set to `null`, then the element removed | After the first step the chips show labels. After removal, no storage API was written (spies on `localStorage`, `sessionStorage`, `indexedDB.open`, `document.cookie`, `console.*`). | E-UI `test-ui/preview.spec.mjs` | S4 |
+| A-25 | `![a](files/1/a.png)` and `![b](files/1/b.png)` with an `assetResolver` that returns a Promise for both | `renderMarkdown` | Two `img[data-mdp-asset]` elements with no `src`. `meta.assets` has two entries with `pending: true`. | E-UNIT `test/preview-assets.test.mjs` | S1 |
+| A-26 | The A-25 Markdown in `<mdbook-preview>`. The resolver spy resolves `files/1/a.png` to a `blob:` URL and rejects for `files/1/b.png`. | Rendered and settled, then a word elsewhere in the Markdown is edited | After the first render, `a.png`'s `img` has that `blob:` `src`, and `b.png` is the placeholder with `ASSET_UNRESOLVED` in the rendered event's warnings. After the edit and re-render, the spy has been called exactly twice in total (no re-fetch), and `a.png` still shows. | E-UI `test-ui/preview.spec.mjs` | S4 |
+| A-27 | A document with 501 distinct variable ids, and a resolver spy that answers `{ label, value }` for every id | Rendered in `<mdbook-preview>` | The spy is called exactly twice. The first call has the first 500 ids in document order and the second has the 501st. The second call starts only after the first has settled. All 501 chips are `resolved`. | E-UI `test-ui/preview.spec.mjs` | S4 |
+| A-28 | The A-27 document with a spy that rejects its first call and answers the second | Rendered | The first 500 chips are `unresolved`, and the 501st is `resolved`. One `mdbook-preview-variables` event reports the error. | E-UI `test-ui/preview.spec.mjs` | S4 |
+| A-29 | Markdown with `<!-- page 1 -->` on line 1, two paragraphs, `<!-- page 2 -->` on line 10, then more paragraphs | `renderMarkdown` | `meta.pages` equals `[{ page: 1, line: 1 }, { page: 2, line: 10 }]`, and `html` contains no `<!--`. | E-UNIT `test/preview-lines.test.mjs` | S1 |
+| A-30 | The A-29 Markdown, long enough to scroll, in `<mdbook-preview>` | `scrollToPage(2)`, then scroll back to the top | After `scrollToPage(2)`, the topmost visible block has `data-source-line` ≥ 10, and the next `mdbook-preview-scroll` event has `page: 2`. After scrolling to the top, the event has `page: 1`. `scrollToPage(7)` does not scroll. | E-UI `test-ui/preview.spec.mjs` | S4 |
+| A-31 | `<mdbook-preview>` with a ```` ```plantuml ```` fence and `plantumlServer: 'https://kroki.io'` (and, separately, `'https://eu.kroki.io'`) | Rendered, with request interception on | Both render the fence source after the note. `meta.warnings` contains `PLANTUML_PUBLIC_REFUSED`. No request goes to any `kroki.io` host. | E-UI `test-ui/preview.spec.mjs` | S4 |
+| A-32 | A site with `diagrams.plantumlServer: https://www.plantuml.com/plantuml` and one ```` ```plantuml ```` fence | `mdbook build` | The build succeeds with a `PLANTUML_PUBLIC_REFUSED` warning in its log. The page shows the fence as code. `grep -r plantuml.com dist` finds nothing. | E-BUILD `test/diagrams.test.mjs` | S2 |
 
 ## 6. Deliberately absent
 
@@ -607,29 +623,20 @@ value that appears in no fixture Markdown.
 
 ## Revision notes
 
-Since 4b457af:
-- The sanitiser keeps tabset radios and `label[for]` with prefixed ids. It adds `rel` and
-  `target` itself after sanitising. A per-render nonce makes chip attributes impossible to
-  forge.
-- Chips now show their visible text to assistive technology, and screen-reader spans add
-  context only, so a resolved value is read once. Those spans carry `ignore-header`, so the
-  site outline is not doubled.
-- The variable-versus-math precedence is made real: the math plugin checks
-  `md.mdbookTokens.isVariableAt`. A-13 now uses `Paid $40 ($U)` and is shown to fail without
-  the change.
-- The host interface matches DOC.20:
-  - `assetResolver` may return a Promise;
-  - `variableResolver` returns `{ label, value? }` per id and is called in batches of at most
-    500 ids;
-  - `printVariables` defaults to `labels`;
-  - page markers support page sync.
-- PlantUML: site builds of public documentation may name any server. Preview uses only the
-  host-passed server and refuses known public renderers, with a best-effort denylist.
-- The code references are corrected (`mermaidInit`, and `normalizeDiagrams` as an
-  extraction). The Node DOM shim is jsdom, and the XSS corpus also runs in a browser.
-- The raw-character reading of the backslash rule is stated. The performance runner and the
-  A-14 request filter are named. A-10 and A-11 now test what could actually leak (front
-  matter).
+Since 58f4b81:
+- Public PlantUML renderers are refused everywhere, in site builds as well as in the preview.
+  A site that names one renders its PlantUML fences as code and logs a warning. Whether
+  public documentation sites may use a public renderer is now an open question.
+- "Word character" in the variable left-boundary rule now means any Unicode letter, decimal
+  digit or `_`, matching DOC.20 and the converter. A-04 gains non-ASCII cases.
+- New acceptance criteria A-25 to A-32 cover:
+  - the asynchronous asset resolver;
+  - resolver batches of 500;
+  - page markers, `scrollToPage` and the scroll event's `page`;
+  - refusal of a `kroki.io` server;
+  - refusal of a public server in a site build.
+- The performance runner size is stated as a requirement. Which runner provides it is an
+  open question.
 
 ## Open questions
 
@@ -647,3 +654,11 @@ Since 4b457af:
    id. This spec follows the contract as written. Changing it means amending the shared
    contract, so the converter, the platform and this renderer keep agreeing on which ids a
    document contains. The Product owner decides.
+4. **A public PlantUML renderer for public documentation sites.** Contract D-F allows
+   PlantUML only with a self-hosted server, and this spec applies that to every build. A site
+   whose pages are public anyway might reasonably use a public renderer, and today's README
+   example does. Allowing that would need a recorded Product owner decision and a config
+   switch; until then, such a site renders PlantUML as code.
+5. **Which runner runs `preview-perf`.** The job needs at least 4 vCPU and 16 GB (§1.7).
+   Whether that is a larger hosted runner label or a self-hosted runner, and who pays for it,
+   is not settled. Until it is, A-19 cannot be recorded.
