@@ -55,7 +55,7 @@ Two package exports, added to `package.json` `exports` beside `.`, `./vitepress`
 
 | Export | Module | What it is | Needs a DOM |
 |---|---|---|---|
-| `./preview` | `src/preview/index.mjs` | `renderMarkdown(markdown, options)`: a synchronous, pure function returning HTML and metadata | Only for sanitising (see §1.5); it works in Node with a supplied `window` |
+| `./preview` | `src/preview/index.mjs` | `renderMarkdown(markdown, options)`: a synchronous, pure function returning HTML and metadata | Only for sanitising (see §1.5); in Node it needs a supplied jsdom `window` |
 | `./preview-element` | `src/preview/element.mjs` | Defines the `<mdbook-preview>` custom element on import, unless the tag is already defined | Yes |
 
 The preview modules import nothing from `vitepress`, `node:*`, `src/build.mjs`,
@@ -71,11 +71,11 @@ import { renderMarkdown } from '<package>/preview'
 const { html, meta } = renderMarkdown(markdownText, {
   locale: 'en',                      // UI strings of chips and notes; default 'en'
   variableLabels: { '3fa85f64-…': 'Patient name' },   // id → label; optional
-  assetResolver: (ref, { kind }) => url | null,       // optional, synchronous (§1.4)
+  assetResolver: (ref, { kind }) => url | null | Promise<url | null>,  // optional (§1.4)
   linkResolver: (ref) => url | null,                  // optional: page:/cs:/vs:/concept: links
   diagrams: { plantumlServer: null, drawioViewer: null },  // §1.4, both off by default
   sourceLines: true,                 // data-source-line attributes (§1.6); default true
-  window                             // optional: a DOM window for sanitising outside a browser
+  window                             // optional: a jsdom window for sanitising outside a browser
 })
 ```
 
@@ -87,7 +87,9 @@ const { html, meta } = renderMarkdown(markdownText, {
 | `hiddenLabels` | The distinct `{{obf:…}}` labels in document order, e.g. `['PERSON-2', 'ADDRESS-1']` |
 | `headings` | `[{ level, text, id, line }]` — `text` holds labels for tokens; `id` is computed from text and code only, so tokens contribute nothing to it (§2.5) |
 | `diagrams` | `{ mermaid, plantuml, drawio }` counts, and `plantumlRendered: boolean` |
-| `warnings` | `[{ line, code, message }]` — e.g. `PLANTUML_NO_SERVER`, `ASSET_UNRESOLVED`, `REMOTE_IMAGE_BLOCKED` |
+| `assets` | `[{ ref, kind, line, pending }]` — every asset reference; `pending: true` when the resolver returned a Promise (§1.4) |
+| `pages` | `[{ page, line }]` — every `<!-- page n -->` marker, in order (§1.6) |
+| `warnings` | `[{ line, code, message }]` — e.g. `PLANTUML_NO_SERVER`, `PLANTUML_PUBLIC_REFUSED`, `ASSET_UNRESOLVED`, `REMOTE_IMAGE_BLOCKED` |
 | `lineCount` | The number of lines of the input, for scroll mapping |
 
 `renderMarkdown` takes **no resolver** and never sees a variable value. Its output depends
@@ -105,20 +107,31 @@ into the shadow root, so host styles do not leak in and preview styles do not le
 | markdown | `markdown` | `markdown` | string | The text to render. Large documents should be set as a property. |
 | locale | `locale` | `locale` | string (BCP 47) | UI strings of chips and notes. Falls back to `en`. |
 | skin | `skin` | `skin` | `default` \| `ocean` \| `paper` \| `helex` \| `taltech` | The site skin used for the article styles. Default `default`. |
-| assetResolver | — | `assetResolver` | function | As in `renderMarkdown` (§1.4). |
+| assetResolver | — | `assetResolver` | function → string \| null \| Promise | As in `renderMarkdown`. The element awaits a Promise and fills the image in (§1.4). |
 | linkResolver | — | `linkResolver` | function | As in `renderMarkdown`. |
-| variableLabels | — | `variableLabels` | object id → label | Labels for variable chips. |
-| variableResolver | — | `variableResolver` | async function | Host-provided resolver (§2.4). Unset means variables show labels. |
+| variableLabels | — | `variableLabels` | object id → label | Labels for variable chips before the resolver answers. Optional. |
+| variableResolver | — | `variableResolver` | `(ids) → Promise<Record<uuid, { label, value? }>>` | Host-provided resolver, called in batches of at most 500 ids (§2.4). Unset means variables show labels. |
 | diagrams | — | `diagrams` | `{ plantumlServer, drawioViewer }` | §1.4. Both off by default. |
-| printVariables | `print-variables` | `printVariables` | `shown` \| `labels` | What prints for a variable (§2.6). Default `shown`. |
+| printVariables | `print-variables` | `printVariables` | `labels` \| `shown` | What prints for a variable (§2.6). Default `labels`. |
 | debounce | `debounce` | `debounce` | number (ms) | Input debounce. Default `250`, minimum `0`. |
 
 | Method / event | Detail |
 |---|---|
 | `scrollToLine(line)` | Scrolls so the block whose `data-source-line` is the greatest value ≤ `line` is at the top. |
+| `scrollToPage(n)` | Scrolls to the block that follows the `<!-- page n -->` marker. Does nothing if there is no such marker. |
 | event `mdbook-preview-rendered` | `detail: { meta, durationMs }` after each render (before variables resolve). |
 | event `mdbook-preview-variables` | `detail: { resolved: n, unresolved: n, error: null \| string }` after each resolver call. |
-| event `mdbook-preview-scroll` | `detail: { line }` — the source line of the topmost visible block, throttled to one event per animation frame. |
+| event `mdbook-preview-scroll` | `detail: { line, page }` — the source line of the topmost visible block, and the `n` of the last `<!-- page n -->` marker at or before that line (`null` if none). Throttled to one event per animation frame. |
+
+**The host widget.** The platform's `MarkdownPreview` and `MarkdownCompare` widgets (DOC.20)
+wrap this element, and the interfaces match one to one:
+- `resolveAsset(name) → Promise<url>` is passed as `assetResolver`.
+- `resolveVariables(ids) → Promise<Record<uuid, { label, value? }>>` is passed as
+  `variableResolver`.
+- `diagrams` and `printVariables` are passed through unchanged, and the default is `labels`
+  on both sides.
+- Page sync for paged originals uses `mdbook-preview-scroll`'s `page` and `scrollToPage(n)`.
+- The element never saves. Saving is the widget's `onSave`, through the host's own API.
 
 A property change to `markdown`, `locale`, `variableLabels`, `assetResolver`, `linkResolver` or
 `diagrams` schedules a re-render after `debounce` ms. Changes inside that window coalesce into
@@ -138,7 +151,7 @@ this:
 | markdown-it setup | `applyMarkdown(md, opts)` (`src/markdown/index.mjs`) | The same `applyMarkdown`, with the same markdown-it options (`html: true`, `linkify`, `typographer` as VitePress sets them) |
 | Owliki smart text, tables, callouts, tabsets, collapsibles, card grids, footnotes, task lists | markdown-it rules | The same rules |
 | Tokens `{{obf:…}}` and `$<uuid>` | Core markdown-it rules (§2) | The same rules |
-| Mermaid | Client-side, `mermaidOptions()` from `src/theme/mermaid.mjs` | The same options (`securityLevel: 'strict'`, `htmlLabels: false`), loaded lazily |
+| Mermaid | Client-side, options from `mermaidInit(dark)` in `src/theme/mermaid.mjs` | The same `mermaidInit` (`securityLevel: 'strict'`, `htmlLabels: false`), imported by the element, with Mermaid loaded lazily. `mermaidInit` has no `vitepress` import, so the preview may use it. |
 | PlantUML | `diagrams.plantumlServer` from `.mdbook/config.yml` | Only `options.diagrams.plantumlServer` from the host (§1.4) |
 | `{{drawio:name}}` | Expanded during staging against exported attachments | Recognised by a preview-only inline rule and resolved by `assetResolver(name, { kind: 'drawio' })` |
 | `files/…` and relative images | Attachment pipeline | `assetResolver(ref, { kind: 'image' })` |
@@ -163,9 +176,10 @@ Two rules keep these from drifting:
   fence. Before comparing, the test applies exactly these normalisations:
   1. Remove `data-source-line` and `data-source-line-end`.
   2. Remove `v-pre`.
-  3. Strip the `mdp-` prefix from ids and from `#` links.
+  3. Strip the `mdp-` prefix from `id`, `for`, radio `name` and `#` links.
   4. Replace every `src` and resolved `href` of an asset with its source reference.
   5. Replace every code block, in either form, by `<pre>` + its text content.
+  6. Remove `rel` and `target` from links to absolute URLs.
 
 ### 1.3 Data flow
 
@@ -174,9 +188,10 @@ host (React MFE)                          <mdbook-preview>                     h
  ─ markdown, labels, resolvers ──►  renderMarkdown()  (sync, no values)
                                      sanitise → shadow DOM
                                      mermaid (lazy, local)
-                                     meta.variables ─► variableResolver(ids) ──► $resolve (host API)
-                                     ◄── { id: value } ────────────────────────── (access-checked, audited)
-                                     chip.textContent = value
+                                     meta.assets (pending) ─► assetResolver(ref) ─► host asset API (bearer)
+                                     meta.variables ─► variableResolver(≤500 ids) ──► $resolve (host API)
+                                     ◄── { id: { label, value? } } ─────────────────── (access-checked, audited)
+                                     chip text = value (textContent)
 ```
 
 The arrow to the host server is the host's code. mdbook only calls the function it was given.
@@ -186,12 +201,28 @@ The arrow to the host server is the host's code. mdbook only calls the function 
 **Preview makes no network request of its own**, except to URLs that the host returned from
 `assetResolver` or configured in `diagrams`. Concretely:
 
+- **Asynchronous assets.** `assetResolver` may return a string, `null` or a Promise of one.
+  A host whose assets need the user's bearer token fetches them and returns a `blob:` URL.
+  `renderMarkdown` stays synchronous:
+  - A string or `null` is applied at once.
+  - For a Promise, it emits `<img data-mdp-asset="<index>" alt="…">` with no `src`, marks the
+    `meta.assets` entry `pending`, and does not wait.
+  - The element awaits each pending Promise, checks the URL against the rules below, and sets
+    `src`. A rejection or an invalid URL gives the placeholder and `ASSET_UNRESOLVED`.
+  - Results are cached per `ref` until `assetResolver` changes, so a re-render does not fetch
+    again.
+
 - **Mermaid** renders in the browser. No network.
 - **PlantUML** renders only when `options.diagrams.plantumlServer` is set by the host. The
   site's `.mdbook/config.yml` is never read in preview. When it is set, the `<img>` points at
-  `{server}/svg/{encoded}` exactly as `src/markdown/diagrams.mjs` does for a site build. A
-  server whose hostname is `plantuml.com` or ends in `.plantuml.com` is refused: it is treated
-  as unset and a `PLANTUML_PUBLIC_REFUSED` warning is added. When unset or refused, the fence
+  `{server}/svg/{encoded}` exactly as `src/markdown/diagrams.mjs` does for a site build.
+  Documents in a host application must use a self-hosted server (contract D-F), so preview
+  refuses the known public renderers. A server is refused if its hostname is, or ends in
+  `.` followed by, one of: `plantuml.com`, `kroki.io`, `planttext.com`, `plantuml.online`.
+  A refused server is treated as unset and adds a `PLANTUML_PUBLIC_REFUSED` warning.
+  - The denylist is best effort: it cannot recognise a public renderer under another name.
+    The host is responsible for passing only its own server.
+  - When unset or refused, the fence
   renders as its source in a `<pre>`, preceded by a note, "PlantUML diagram not rendered: no
   diagram server is configured", and **no request is made**. Source text sent to a configured
   server contains tokens only as typed (`{{obf:LABEL}}`, `$<uuid>`), never a value.
@@ -226,22 +257,40 @@ DOM. The sanitiser is DOMPurify, with this allow-list:
 - **Elements**: the `HTML_TAGS` set of `src/ingest/sanitize.mjs`, minus `script style iframe
   object embed form input button select option optgroup textarea link meta base head html body
   title noscript template slot dialog canvas audio video source track param frame frameset
-  math svg`. Two additions:
-  - `input` only as `type="checkbox" disabled`, for task lists.
+  math svg`. Exceptions:
+  - `input` is kept in two forms only. A task-list checkbox (`type="checkbox" disabled`).
+    A tabset radio (`type="radio"` with class `mdbook-tab-radio`, plus `name`, `id` and
+    `checked`), which `src/markdown/tabset.mjs` emits. Every other `input` is removed.
+  - `label` keeps `for`.
   - Mermaid SVG is inserted after its own DOMPurify pass, never from Markdown.
-- **Attributes**: `class id href src alt title width height align colspan rowspan start
-  open lang dir role aria-* data-source-line data-source-line-end data-var-id data-var-state
-  data-var-label data-obf-label data-src checked disabled`. The `data-var-*` and `data-obf-label`
-  attributes are kept only on chips the token rules emit; on any other element they are removed. `on*` attributes and `style` are removed.
-  `id` values are prefixed with `mdp-` so they cannot clobber host globals.
+- **Attributes**: `class id name for type href src alt title width height align colspan rowspan
+  start open lang dir role aria-* data-source-line data-source-line-end data-var-id
+  data-var-state data-var-label data-obf-label data-mdp-asset data-src checked disabled`. `on*`
+  attributes and `style` are removed. `name` is kept only on tabset radios, and `type` only on
+  the two `input` forms above and on `ol`.
+  - **Ids:** `id` values are prefixed with `mdp-` so they cannot clobber host globals. A
+    DOMPurify hook gives `label[for]`, the radio `name` and `#…` links the same prefix, so
+    tabsets keep working and in-page links still land.
+  - **Links:** after sanitising, the element adds `rel="noopener noreferrer"` and
+    `target="_blank"` to every link to an absolute URL. These two attributes are set by mdbook,
+    never taken from input, so they are not on the input allow-list.
+- **Chip attributes cannot be forged.** Raw HTML (`<span class="mdbook-var" data-var-id="…">`)
+  or an attrs block (`{data-var-id=…}`) could otherwise imitate a real chip and receive a
+  resolved value. Each `renderMarkdown` call creates a random nonce. Only the token rules write
+  it, as `data-mdp-chip="<nonce>"`, on the chips they emit. A DOMPurify hook removes
+  `data-var-*`, `data-obf-label` and the `mdbook-var` / `mdbook-obf` classes from every element
+  whose `data-mdp-chip` is not that nonce, and then removes `data-mdp-chip` everywhere. The
+  nonce never reaches the output, so the output still depends only on the arguments.
 - **URLs**: `href` allows `https:`, `http:`, `mailto:`, `tel:`, `#…` and relative references.
   `src` allows only the results of §1.4. `javascript:`, `vbscript:`, `data:` (other than the
   image types above) and `file:` are removed with their attribute.
 - **Text**: resolved variable values are written with `textContent`, never parsed as HTML.
 
-In Node (tests, server-side rendering by a host), `renderMarkdown` needs a `window` option, for
-example from `linkedom`. Without one outside a browser it throws `PREVIEW_NO_DOM` rather than
-returning unsanitised HTML.
+In Node (tests, server-side rendering by a host), `renderMarkdown` needs a `window` option
+from jsdom, the server-side DOM that DOMPurify documents and tests against. Lighter shims are not
+supported. Without a `window` outside a browser, `renderMarkdown` throws `PREVIEW_NO_DOM` rather
+than returning unsanitised HTML. Because a shim can still differ from a browser, the XSS corpus
+runs in both places: in Node with jsdom (A-16) and in a real browser (A-17).
 
 ### 1.6 Source lines
 
@@ -255,11 +304,18 @@ This covers paragraphs, headings, list items, blockquotes, tables and their rows
 diagram wrappers, collapsibles, tabsets and callouts. Front matter at the top of the input is
 skipped and counted, so the numbers always refer to the string the editor holds.
 
+**Page markers.** A converted paged original (PDF, scanned images) carries `<!-- page n -->`
+comments. The sanitiser removes comments, so `renderMarkdown` records each marker as
+`meta.pages[]` (`{ page: n, line }`) before sanitising. The element uses these for the
+`page` field of `mdbook-preview-scroll` and for `scrollToPage(n)`.
+
 ### 1.7 Performance
 
-Measured on the reference machine: a 4-core / 8-thread x86-64 laptop CPU of 2021 or newer
-(or an Apple M1 or newer), 16 GB RAM, current stable Chrome, no CPU throttling, one preview
-on the page.
+Measured by the CI job `preview-perf` in this repository, which is the S4 evidence for A-19.
+It runs on a Linux x86-64 runner with at least 4 vCPU and 16 GB RAM, using the Playwright
+Chromium build pinned in `package.json`, with no CPU throttling and one preview on the page.
+The job prints the figures and fails when a target is missed. Results on a developer machine
+are informative only.
 
 The reference document is `test/fixtures/preview/twenty-pages.md`, committed with the
 implementation: about 10,000 words and 70 KB, with 40 headings, 12 tables (one of 200 rows),
@@ -293,6 +349,13 @@ This table is shared, unchanged in meaning, by every spec that uses these tokens
   caller the context owner allows. They are never written into an mdbook static build, a
   search index (mdbook local search, doc.document_text) or a request to an AI provider.
 - The Markdown never holds cleartext of an obf value or a variable value.
+
+Reading of "not preceded by a backslash" (to be stated identically in the converter and
+DOC.20 token checks): the test reads the **raw source character** before `$`. So `\\$U` (an
+escaped backslash, then `$U`) is plain text, although CommonMark escaping would read it as a
+literal backslash followed by a variable. Every implementation that finds variable ids in a
+document (this renderer, the converter, the DOC.20 save check) uses this raw reading, so they
+agree on which ids a document contains.
 
 ### 2.2 Parsing rules
 
@@ -333,11 +396,24 @@ The rules, in order of precedence:
    - What follows the 36th character is not checked, as the contract defines no right
      boundary. `$<uuid>0` is a chip followed by the text `0`. Open question 3 asks whether to
      add one.
-   Plugins are applied through `extraPlugins` after every core rule, and the `math` plugin
-   anchors its inline rule with `after('escape')`. `mdbook_var` sits before `escape`, so it runs
-   before math, whatever order the two are registered in. A `$` consumed by a variable
-   never opens or closes a `math` formula. With `math` on,
-   `Pay $3fa85f64-5717-4562-b3fc-2c963f66afa6 by $5` renders one variable chip and no formula.
+   Rule order alone is **not** enough. Plugins are applied through `extraPlugins` after
+   every core rule, and the `math` plugin anchors its inline rule with `after('escape')`, so
+   `mdbook_var` runs first at any `$` that starts a variable. But the math rule also scans
+   forward from an earlier `$` for its closing `$`. In `Paid $40 ($U)`, the rule fires at
+   `$40` and accepts the variable's `$` as the close: the character before it is `(`, not a
+   space, and the one after is a hex letter, not a digit (`plugins/math/index.mjs`,
+   `inlineRule`). "40 (" becomes a formula, and the id becomes plain text.
+   The fix spans core and the plugin, without the plugin importing from `src/`:
+   - `src/markdown/tokens.mjs` publishes the shared test on the markdown-it instance as
+     `md.mdbookTokens.isVariableAt(src, pos)`. It uses the token-table regex and the
+     left-boundary rule.
+   - `plugins/math/index.mjs` `inlineRule` gains two checks. It does not open at a `$` for
+     which `isVariableAt` is true. While scanning for the close, a `$` for which
+     `isVariableAt` is true is not a closing delimiter, and the rule returns `false` (no
+     formula). It does not skip past the variable to a later `$`.
+   - When `md.mdbookTokens` is absent (an older core), the plugin behaves as today.
+   So a `$` that starts a variable is never a math delimiter. With `math` on, `Paid $40 ($U)`
+   renders "Paid $40 (", a chip, and ")". A-13 fails without the plugin change.
 5. **Where tokens render.** In text, emphasis, links, headings, table cells and list items,
    tokens render as chips (§2.3). In places where only text is allowed (image `alt`, link
    `title`), a token becomes text: the LABEL for hidden data, and the variable's label (or
@@ -355,39 +431,54 @@ staging change.
 Hidden data:
 
 ```html
-<span class="mdbook-obf" data-obf-label="PERSON-2"><span aria-hidden="true">PERSON-2</span><span class="mdbook-sr">Hidden data: PERSON-2</span></span>
+<span class="mdbook-obf" data-obf-label="PERSON-2"><span class="mdbook-sr ignore-header">Hidden data: </span>PERSON-2</span>
 ```
 
 Variable, as `renderMarkdown` and a site build emit it:
 
 ```html
-<span class="mdbook-var" data-var-id="3fa85f64-5717-4562-b3fc-2c963f66afa6" data-var-state="label" data-var-label="Patient name"><span class="mdbook-var-text" aria-hidden="true">Patient name</span><span class="mdbook-sr">Variable: Patient name, value not shown</span></span>
+<span class="mdbook-var" data-var-id="3fa85f64-5717-4562-b3fc-2c963f66afa6" data-var-state="label" data-var-label="Patient name"><span class="mdbook-var-text">Patient name</span><span class="mdbook-sr ignore-header"> (variable, value not shown)</span></span>
 ```
 
 - The label is `variableLabels[id]` when given, else the localised word "variable". A site
   build has no labels and always shows "variable".
 - `data-var-state` is `label` (not resolved), `resolved` or `unresolved` (the resolver
-  answered without a value for this id, or failed). After resolution, `mdbook-var-text`
-  holds the value, and the screen-reader text becomes "`<value>` (variable: Patient name)".
+  answered without a value for this id, or failed).
+  - After resolution, `mdbook-var-text` holds the value and the screen-reader suffix becomes
+    " (variable: Patient name)". The value is in the DOM text exactly once, and assistive
+    technology reads it once, as "`<value>` (variable: Patient name)".
+  - The visible text is never hidden from assistive technology. The screen-reader span adds
+    context only and never repeats the visible text.
+- The screen-reader spans carry `ignore-header`, the class VitePress's outline skips. So a
+  heading containing a chip appears in the site outline with the visible text only (the
+  LABEL or "variable"), not doubled.
 - Chips are not distinguished by colour alone. Hidden data is a solid-bordered chip with a
   struck-through eye icon drawn in CSS. A variable is a dashed-bordered chip. Text contrast is
   at least 4.5:1 in every skin. In `forced-colors` mode the borders use `CanvasText`.
 - `.mdbook-sr` is visually hidden but read by screen readers. The UI strings "Hidden data",
-  "Variable", "value not shown" and "variable" ship for `en` and `et`, fall back to `en`, and
+  "variable", "value not shown" ship for `en` and `et`, fall back to `en`, and
   a host may override them through a `strings` property/option.
 
 ### 2.4 Resolving variables (preview only)
 
-- `variableResolver(ids, { signal }) → Promise<{ [id]: string | null }>`, provided by the
-  host. The host's implementation calls its own server, which checks access and audits. mdbook
-  calls it **once per render** with the distinct ids of `meta.variables` that are not already
-  cached in this element, in one batch.
+- `variableResolver(ids, { signal }) → Promise<Record<uuid, { label, value? }>>`, provided by
+  the host. The host's implementation calls its own server, which checks access and audits.
+- After each render, mdbook takes the distinct ids of `meta.variables` that are not already
+  cached in this element and calls the resolver in **batches of at most 500 ids**, in
+  document order. Batches run one after another, matching the host API's cap of 500 ids per
+  call.
+- Each entry's `label` replaces the chip label (and `data-var-label`). With a `value`, the
+  chip shows the value. With no `value`, the caller may see the label but not the value, and
+  the chip shows the new label.
 - Hidden-data labels are never passed to it, and the element never calls it for anything but
   `meta.variables` ids.
 - A value is written with `textContent` into that id's chips, with `data-var-state="resolved"`.
-  A `null`, a missing id, a non-string, a rejection or no answer within 5 s (the `signal`
-  aborts) leaves the chips showing labels with `data-var-state="unresolved"`. The element then
-  emits `mdbook-preview-variables` with the error. The document still renders.
+  In these cases the chips keep showing labels, with `data-var-state="unresolved"`:
+  - a missing id, or an entry with no string `value`;
+  - a rejected batch;
+  - a batch that gets no answer within 5 s (its `signal` aborts).
+  A failed batch affects only its own ids. The element emits `mdbook-preview-variables` with
+  the error, and the document still renders.
 - Values are cached in memory in that element only, keyed by id. The cache is cleared when
   `variableResolver` is replaced or set to `null`, and when the element disconnects. Nothing is
   written to `localStorage`, `sessionStorage`, IndexedDB, cookies, the URL or `console`.
@@ -410,18 +501,21 @@ Variable, as `renderMarkdown` and a site build emit it:
 
 **The site build never resolves.** It has no resolver option and calls nothing. There is no
 config key that supplies values. `normalizeConfig` rejects the **top-level** keys `variables`,
-`variableResolver` and `variableValues` (none is used today; plugin options are not checked) with the error "mdbook does not resolve variables; a host
-application does", so a value cannot be added to a site by mistake.
+`variableResolver` and `variableValues` (none is used today; plugin options are not checked)
+with the error "mdbook does not resolve variables; a host application does". Staging rejects
+the same three keys in a page's front matter with the same error. VitePress copies front
+matter into the page's client data, so a value written there would otherwise be published. A
+value therefore cannot be added to a site by mistake.
 
 ### 2.6 Printing and export
 
 - Hidden data always prints as the masked chip with its LABEL. `print.css` keeps the border
   and the icon, so a printout shows that something was removed.
 - A variable in a site page or a PDF export prints as "variable". A site never has values.
-- A variable in a preview prints as displayed: the value if the host resolved it in this
-  element during this session, otherwise its label. A host that must never print values sets
-  `print-variables="labels"`. A print stylesheet then shows each chip's label instead of its
-  value, read from the chip's `data-var-label` attribute (§2.3).
+- A variable in a preview prints its **label** by default (`print-variables="labels"`). A
+  print stylesheet shows each chip's label instead of its value, read from the chip's
+  `data-var-label` attribute (§2.3). A host that wants printouts to show the values it
+  resolved in this element during this session sets `print-variables="shown"`.
 
 ## 3. Config
 
@@ -435,14 +529,16 @@ diagrams:
 
 | Key | Status | Default | Meaning |
 |---|---|---|---|
-| `diagrams.plantumlServer` | unchanged | none | As today. The README example changes from the public server to a self-hosted placeholder, and the text recommends a self-hosted server. A site build may still name the public server, because a static site is the author's own choice; preview never accepts it (§1.4). |
+| `diagrams.plantumlServer` | unchanged | none | As today. The README example changes from the public server to a self-hosted placeholder, and the text recommends a self-hosted server. **Decision:** a site build of public documentation may name any server, including a public renderer: its pages are published by their author, who chooses where the source goes. The self-hosted-only rule of contract D-F applies to documents in host applications, and preview enforces it by using only the host-passed server and refusing known public renderers (§1.4). |
 | `diagrams.drawioViewer` | new | none | The URL of a self-hosted draw.io viewer script. When set, a `.drawio` asset renders read-only in the browser. Unset means exported images only. Hostnames under `diagrams.net`, `draw.io` or `jgraph.com` are refused with a build warning, for the same reason as the public PlantUML server: every reader's browser would fetch third-party script. |
 | `variables`, `variableResolver`, `variableValues` | rejected | — | §2.5. |
 
 No plugin is added and `plugins/plugins.yml` does not change: the tokens are core (§2.2).
-Preview reads no config file. The host passes `diagrams` as an option with the same shape,
-normalised by the same `normalizeDiagrams()` function, which moves from `src/config.mjs` to
-`src/markdown/diagrams.mjs`.
+Preview reads no config file. The host passes `diagrams` as an option with the same shape.
+Today the diagrams block is normalised inline in `normalizeConfig` (`src/config.mjs`, the
+`diagrams:` entry and the `ssg` fallback). The implementation extracts that code into a new
+`normalizeDiagrams()` in `src/markdown/diagrams.mjs`. `normalizeConfig` and the preview both
+call it, and only the preview applies the public-renderer refusal.
 
 ## 4. Drawing standards
 
@@ -452,7 +548,7 @@ keeps every drawing as an image in v1, and nothing is redrawn automatically.
 | Drawing | Standard | Rendering | Why |
 |---|---|---|---|
 | Flowcharts, sequences, states, entity relationships, timelines, simple architecture | **Mermaid** (preferred) | In the browser. No server. | Text that diffs and versions well. Renders the same in a site, a preview and a PDF. Needs no service. |
-| Diagram kinds Mermaid lacks (detailed UML class/component/deployment, Gantt with resources) | **PlantUML**, allowed | Only through a self-hosted server set in `diagrams.plantumlServer` (site) or by the host (preview) | Richer UML. The rendering server sees the source, so it must be one the organisation runs. |
+| Diagram kinds Mermaid lacks (detailed UML class/component/deployment, Gantt with resources) | **PlantUML**, allowed | In a host application, only through the self-hosted server the host passes (preview). A site of public documentation may name any server in `diagrams.plantumlServer` (§3). | Richer UML. The rendering server sees the source, so for application documents it must be one the organisation runs. |
 | Other drawings: floor plans, anatomical sketches, free layouts, annotated figures | **draw.io**, stored as `.drawio` with an exported `.drawio.svg` or `.drawio.png` beside it | The exported image everywhere. Interactive only with a self-hosted `drawioViewer`. | An open format with a free editor. The exported image works with no viewer at all. |
 | Photographs, scans, signatures, charts that are data pictures | **Image** (PNG/JPEG/SVG) | `<img>` | Not a drawing to redraw. Images stay images. |
 
@@ -478,26 +574,26 @@ value that appears in no fixture Markdown.
 | A-01 | Markdown ``x `{{obf:PERSON-2}}` and `$U` y`` | `renderMarkdown` | Output contains `<code>{{obf:PERSON-2}}</code>` and `<code>$U</code>`, no `mdbook-obf` and no `mdbook-var` element | E-UNIT `test/preview-tokens.test.mjs` | S1 |
 | A-02 | A fenced block (```` ```text ```` and ```` ```mermaid ````) containing `{{obf:PERSON-2}}` and `$U` | `renderMarkdown` | No `mdbook-obf` / `mdbook-var` element. The fence text contains both tokens literally. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
 | A-03 | Markdown `cost \$U` | `renderMarkdown` | Output text is `cost $U`. No `mdbook-var` element. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
-| A-04 | Each of: `$3FA85F64-5717-4562-B3FC-2C963F66AFA6`, `$3fa85f64571745621b3fc2c963f66afa6`, `$3fa85f64-5717-4562-b3fc-2c963f66afa`, `a$U` | `renderMarkdown` | Each renders as plain text equal to the input. No `mdbook-var` element. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
+| A-04 | Each of: `$3FA85F64-5717-4562-B3FC-2C963F66AFA6`, `$3fa85f64571745621b3fc2c963f66afa6`, `$3fa85f64-5717-4562-b3fc-2c963f66afa`, `a$U`, `\\$U` | `renderMarkdown` | Each renders as plain text equal to the input after markdown escaping (`\\$U` shows as `\$U`). No `mdbook-var` element. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
 | A-05 | Each of: `{{obf:person-2}}`, `{{ obf:PERSON-2 }}`, `{{obf:}}`, `\{{obf:PERSON-2}}` | `renderMarkdown` | No `mdbook-obf` element. The first three render as literal inline code, the fourth as plain text. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
-| A-06 | `Name {{obf:PERSON-2}}, id $U` with `variableLabels: { U: 'Patient name' }` | `renderMarkdown` | One `span.mdbook-obf[data-obf-label="PERSON-2"]` with screen-reader text `Hidden data: PERSON-2`. One `span.mdbook-var[data-var-id=U][data-var-state="label"]` showing `Patient name`. `meta.variables = [U]`, `meta.hiddenLabels = ['PERSON-2']`. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
-| A-07 | `<mdbook-preview>` with the A-06 Markdown and a `variableResolver` spy that returns `SENTINEL-7f3a` for **any** key it is given | Rendered and resolver settled | The spy was called exactly once, with `[U]` only. The obf chip shows `PERSON-2`. The shadow root's text contains `SENTINEL-7f3a` exactly once, inside the `mdbook-var` chip. | E-UI `test-ui/preview.spec.mjs` | S4 |
-| A-08 | The A-07 element, but the resolver rejects (and, separately, never settles) | Rendered | Chips show `Patient name` with `data-var-state="unresolved"`. `mdbook-preview-variables` reports an error. For the never-settling case, this is within 5.5 s. The rest of the document is rendered. | E-UI `test-ui/preview.spec.mjs` | S4 |
+| A-06 | `Name {{obf:PERSON-2}}, id $U` with `variableLabels: { U: 'Patient name' }` | `renderMarkdown` | One `span.mdbook-obf[data-obf-label="PERSON-2"]` whose text content is `Hidden data: PERSON-2`. One `span.mdbook-var[data-var-id=U][data-var-state="label"]` whose text content is `Patient name (variable, value not shown)`. No element in either chip has `aria-hidden`. `meta.variables = [U]`, `meta.hiddenLabels = ['PERSON-2']`. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
+| A-07 | `<mdbook-preview>` with the A-06 Markdown and a `variableResolver` spy that returns `{ label: 'Patient name', value: 'SENTINEL-7f3a' }` for **any** id it is given | Rendered and resolver settled | The spy was called exactly once, with `[U]` only. The obf chip shows `PERSON-2`. The shadow root's text contains `SENTINEL-7f3a` exactly once, inside the `mdbook-var` chip. The chip's accessible name (Playwright `ariaSnapshot`) contains it exactly once. | E-UI `test-ui/preview.spec.mjs` | S4 |
+| A-08 | The A-07 element, but the resolver rejects (and, separately, never settles; and, separately, returns `{ U: { label: 'Patient name' } }` with no value) | Rendered | Chips show `Patient name` with `data-var-state="unresolved"`. `mdbook-preview-variables` reports an error. For the never-settling case, this is within 5.5 s. In the no-value case, there is no error and the state is `unresolved`. The rest of the document is rendered. | E-UI `test-ui/preview.spec.mjs` | S4 |
 | A-09 | The A-06 Markdown, with options that also carry an extra `variableResolver` key holding a spy that returns `SENTINEL-7f3a` | `renderMarkdown` | The spy is never called. `html` and `meta` are identical to a call without that key, and neither contains `SENTINEL-7f3a`. | E-UNIT `test/preview-tokens.test.mjs` | S1 |
-| A-10 | Fixture site `test/fixtures/tokens-site/` whose pages contain `{{obf:PERSON-2}}` and `$U`, a `.mdbook/variables.json` holding `{"U": "SENTINEL-7f3a"}`, and search on | `mdbook build`, then `grep -rl "SENTINEL-7f3a" dist` | The build succeeds. `grep` finds nothing, including in `dist/assets/chunks/@localSearchIndex*.js`. `grep -l 'data-obf-label="PERSON-2"' dist` and `grep -l 'data-var-id="U"' dist` each find the page. | E-BUILD `test/tokens-build.test.mjs` | S2 |
-| A-11 | The A-10 site with `variableValues: { U: SENTINEL-7f3a }` added to `.mdbook/config.yml` | `mdbook build` | The build fails with "mdbook does not resolve variables; a host application does". No `dist/` is written. | E-BUILD `test/tokens-build.test.mjs` | S2 |
+| A-10 | Fixture site `test/fixtures/tokens-site/` whose pages contain `{{obf:PERSON-2}}` and `$U` in prose, a heading and a table cell, with search on | `mdbook build`, then grep `dist` | The build succeeds. `grep -l 'data-obf-label="PERSON-2"' dist` and `grep -l 'data-var-id="U"' dist` each find the page. `grep -r 'data-var-state="resolved"' dist` and `grep -r '{{obf:' dist` find nothing. The search chunk `dist/assets/chunks/@localSearchIndex*.js` contains `PERSON-2` and `variable` and no `{{obf:`. | E-BUILD `test/tokens-build.test.mjs` | S2 |
+| A-11 | The A-10 site with `variableValues: { U: SENTINEL-7f3a }` added to `.mdbook/config.yml` (and, separately, to one page's front matter) | `mdbook build` | Both builds fail with "mdbook does not resolve variables; a host application does". No `dist/` is written, so `SENTINEL-7f3a` cannot reach a page chunk or the search index. | E-BUILD `test/tokens-build.test.mjs` | S2 |
 | A-12 | A site page with `{{obf:PERSON-2}}` in prose (staging runs) | `mdbook build` | The built page contains the `mdbook-obf` chip and does not contain `&#123;&#123;obf` or the literal `{{obf:PERSON-2}}`. | E-BUILD `test/tokens-build.test.mjs` | S2 |
-| A-13 | A site with the `math` plugin on and the line `Pay $U by $5` | `mdbook build` | The page has one `mdbook-var` chip and no `.katex` element on that line. | E-BUILD `test/tokens-build.test.mjs` | S2 |
-| A-14 | `<mdbook-preview>` with a ```` ```plantuml ```` fence and `diagrams` unset (and, separately, `plantumlServer: 'https://www.plantuml.com/plantuml'`) | Rendered, with request interception on | The fence source is shown in a `<pre>` after the note "PlantUML diagram not rendered: no diagram server is configured". Zero network requests leave the page after load. `meta.warnings` contains `PLANTUML_NO_SERVER` (or `PLANTUML_PUBLIC_REFUSED`). | E-UI `test-ui/preview.spec.mjs` | S4 |
+| A-13 | A site with the `math` plugin on and the lines `Paid $40 ($U)` and `$x$ and $U` | `mdbook build`; the same test also runs the first line against the math plugin without its `isVariableAt` checks | Line 1: one `mdbook-var` chip, no `.mdbook-math` element, and the text `Paid $40 (` before the chip. Line 2: one `.mdbook-math` element (for `x`) and one chip. Without the plugin checks, line 1 yields a `.mdbook-math` element and no chip; the test asserts this, so it is known to detect the defect. | E-BUILD `test/tokens-build.test.mjs`; E-UNIT `test/plugins-math-tokens.test.mjs` | S1, S2 |
+| A-14 | `<mdbook-preview>` with a ```` ```plantuml ```` fence and `diagrams` unset (and, separately, `plantumlServer: 'https://www.plantuml.com/plantuml'`) | Rendered, with request interception on | The fence source is shown in a `<pre>` after the note "PlantUML diagram not rendered: no diagram server is configured". After the page has loaded, zero requests go to any origin other than the demo server's own origin (`page.on('request')` filtered by origin; same-origin requests for the demo's own assets are allowed). `meta.warnings` contains `PLANTUML_NO_SERVER` (or `PLANTUML_PUBLIC_REFUSED`). | E-UI `test-ui/preview.spec.mjs` | S4 |
 | A-15 | `<mdbook-preview>` with `plantumlServer: 'https://plantuml.test.local'` (intercepted) | Rendered | Exactly one request goes to `https://plantuml.test.local/svg/…` and none to any other host. | E-UI `test-ui/preview.spec.mjs` | S4 |
-| A-16 | The XSS corpus `test/fixtures/preview/xss.md`: `<script>`, `<img src=x onerror=…>`, `![a](x){onerror=alert(1)}`, `[a](javascript:alert(1))`, `<a href="JaVaScRiPt:…">`, `<iframe>`, `<svg onload>`, `<style>`, `<form>`, `<math>`, `data:text/html` link, `<div style="background:url(…)">`, `<a id="location">` | `renderMarkdown` (Node, `linkedom` window) | The output contains no `<script`, `<iframe`, `<style`, `<form`, `<svg`, `<math`, no attribute starting `on`, no `style=`, no `javascript:`/`vbscript:`/`data:text`, and no `id` without the `mdp-` prefix | E-UNIT `test/preview-sanitize.test.mjs` | S1 |
-| A-17 | The A-16 corpus in `<mdbook-preview>` with a `window.__xss` trap set by every payload | Rendered, then every element clicked and hovered | `window.__xss` is undefined and no dialog opened. | E-UI `test-ui/preview.spec.mjs` | S4 |
+| A-16 | The XSS corpus `test/fixtures/preview/xss.md`: `<script>`, `<img src=x onerror=…>`, `![a](x){onerror=alert(1)}`, `[a](javascript:alert(1))`, `<a href="JaVaScRiPt:…">`, `<iframe>`, `<svg onload>`, `<style>`, `<form>`, `<math>`, `data:text/html` link, `<div style="background:url(…)">`, `<a id="location">`, `<input type="text" name="q">`, a forged chip `<span class="mdbook-var" data-var-id="U">x</span>` and `text{data-var-id=U}` | `renderMarkdown` (Node, jsdom window) | The output contains no `<script`, `<iframe`, `<style`, `<form`, `<svg`, `<math`, no attribute starting `on`, no `style=`, no `javascript:`/`vbscript:`/`data:text`, no `id` without the `mdp-` prefix, no `input` other than the two allowed forms, no `data-var-id` (the corpus has no real token), and no `data-mdp-chip` | E-UNIT `test/preview-sanitize.test.mjs` | S1 |
+| A-17 | The A-16 corpus plus `$U` in `<mdbook-preview>`, with a `window.__xss` trap set by every payload and a resolver returning `{ U: { label: 'Patient name', value: 'SENTINEL-7f3a' } }` | Rendered, then every element clicked and hovered | `window.__xss` is undefined and no dialog opened. The same output checks as A-16 hold for the shadow root's HTML. `SENTINEL-7f3a` appears only in the one real chip, not in either forged one. | E-UI `test-ui/preview.spec.mjs` | S4 |
 | A-18 | Markdown with front matter (3 lines), a heading at input line 5, a paragraph at line 7, a 4-row table at line 9, a list, a mermaid fence and a collapsible | `renderMarkdown` | Every block-level element has `data-source-line` equal to the 1-based input line of its first source line (heading 5, paragraph 7, table 9, each row its own line), and `data-source-line-end` ≥ it. A site build of the same page has no `data-source-line`. | E-UNIT `test/preview-lines.test.mjs`; E-BUILD grep on `dist` | S1, S2 |
-| A-19 | The reference document `twenty-pages.md` on the reference machine | `npm run bench:preview` and the S4 timing test | Median `renderMarkdown` ≤ 60 ms. Median re-render ≤ 150 ms. First render ≤ 1,500 ms. An edit outside the Mermaid fences re-renders no Mermaid diagram (render counter unchanged). | E-UI `test-ui/preview-perf.spec.mjs` with the printed figures | S4 |
+| A-19 | The reference document `twenty-pages.md` | CI job `preview-perf` (`npm run bench:preview` and `test-ui/preview-perf.spec.mjs`) | Median `renderMarkdown` ≤ 60 ms. Median re-render ≤ 150 ms. First render ≤ 1,500 ms. An edit outside the Mermaid fences re-renders no Mermaid diagram (render counter unchanged). | E-UI: the `preview-perf` job log with the printed figures | S4 |
 | A-20 | An image `![scan](https://evil.example/p.png)` and `![x](files/1/a.png)` with an `assetResolver` returning `null` for both | Rendered in `<mdbook-preview>` | Two placeholders showing the alt text. `meta.warnings` contains `REMOTE_IMAGE_BLOCKED` and `ASSET_UNRESOLVED`. No request goes to `evil.example`. | E-UI `test-ui/preview.spec.mjs` | S4 |
 | A-21 | The `./preview` and `./preview-element` entries | Bundled for the browser by the test | The module graph contains no `vitepress`, `node:` module, `src/build.mjs`, `src/config.mjs` or `plugins/` file. Gzip size without Mermaid ≤ 200 KB. | E-UNIT `test/preview-bundle.test.mjs` | S1 |
-| A-22 | `test/fixtures/preview/parity.md` | Rendered by a site build and by `renderMarkdown` | After exactly the five normalisations listed in §1.2, the article HTML of both is equal. | E-BUILD `test/preview-parity.test.mjs` | S2 |
-| A-23 | `<mdbook-preview print-variables="labels">` with a resolved variable | `page.emulateMedia({ media: 'print' })` | The chip's visible text is its label, not the value. Without the attribute, the value is visible. The obf chip shows `PERSON-2` in both. | E-UI `test-ui/preview.spec.mjs` | S4 |
+| A-22 | `test/fixtures/preview/parity.md` | Rendered by a site build and by `renderMarkdown` | After exactly the six normalisations listed in §1.2, the article HTML of both is equal. A tabset in the preview switches tabs when a tab label is clicked (checked in A-17's page). | E-BUILD `test/preview-parity.test.mjs` | S2 |
+| A-23 | `<mdbook-preview>` with no `print-variables` attribute and a resolved variable (and, separately, `print-variables="shown"`) | `page.emulateMedia({ media: 'print' })` | With no attribute, the chip's visible text is its label, not the value. With `shown`, the value is visible. The obf chip shows `PERSON-2` in both. | E-UI `test-ui/preview.spec.mjs` | S4 |
 | A-24 | A resolved element | `variableResolver` set to `null`, then the element removed | After the first step the chips show labels. After removal, no storage API was written (spies on `localStorage`, `sessionStorage`, `indexedDB.open`, `document.cookie`, `console.*`). | E-UI `test-ui/preview.spec.mjs` | S4 |
 
 ## 6. Deliberately absent
@@ -508,6 +604,32 @@ value that appears in no fixture Markdown.
   log. Resolution stays in the element's DOM.
 - **A switch to turn the tokens off.** See §2.2.
 - **Editing.** The element is read-only. Scroll sync is the only coupling to an editor.
+
+## Revision notes
+
+Since 4b457af:
+- The sanitiser keeps tabset radios and `label[for]` with prefixed ids. It adds `rel` and
+  `target` itself after sanitising. A per-render nonce makes chip attributes impossible to
+  forge.
+- Chips now show their visible text to assistive technology, and screen-reader spans add
+  context only, so a resolved value is read once. Those spans carry `ignore-header`, so the
+  site outline is not doubled.
+- The variable-versus-math precedence is made real: the math plugin checks
+  `md.mdbookTokens.isVariableAt`. A-13 now uses `Paid $40 ($U)` and is shown to fail without
+  the change.
+- The host interface matches DOC.20:
+  - `assetResolver` may return a Promise;
+  - `variableResolver` returns `{ label, value? }` per id and is called in batches of at most
+    500 ids;
+  - `printVariables` defaults to `labels`;
+  - page markers support page sync.
+- PlantUML: site builds of public documentation may name any server. Preview uses only the
+  host-passed server and refuses known public renderers, with a best-effort denylist.
+- The code references are corrected (`mermaidInit`, and `normalizeDiagrams` as an
+  extraction). The Node DOM shim is jsdom, and the XSS corpus also runs in a browser.
+- The raw-character reading of the backslash rule is stated. The performance runner and the
+  A-14 request filter are named. A-10 and A-11 now test what could actually leak (front
+  matter).
 
 ## Open questions
 
