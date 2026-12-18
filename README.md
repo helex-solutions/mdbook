@@ -41,6 +41,7 @@ change the text.
 - 🌍 **Multilingual** — first-class locales (default language at `/`, others under `/<lang>/`)
 - 🧩 **Owliki smart-text** — callouts, tabsets, links-list/grid-list, `+++` collapsibles, `page:`/`cs:`/`vs:`/`concept:` links, `files/` images, page icons, GitBook card tables
 - 📊 **Diagrams** — draw.io (including the wiki's versioned `{{drawio:name}}` macro, which always resolves to the newest saved version), Mermaid, and PlantUML (opt-in server, see `diagrams:`)
+- 👁️ **Preview mode, hidden data and variables** (designed, not yet built) — render one Markdown string inside a host application with the site's own pipeline, with `{{obf:LABEL}}` hidden-data chips and `$<uuid>` variables that only the host resolves (see [`docs/preview-design.md`](docs/preview-design.md))
 - 💻 **Code** — Shiki highlighting for every fenced block; a fence that cites a source file (```` ```43:58:src/Foo.java ````) is highlighted by the file's extension and captioned with the path
 - 📄 **PDFs** — a PDF stored in the repo is published like a page: listed in the menu, previewed inline and downloadable (see [PDFs](#pdfs))
 - 🖨️ **PDF export** — the opposite direction: a **Download PDF** control on every page turns the page, a section with all its subpages, or the whole book into a document — numbered, with a cover and contents. Needs the [md2pdf](https://github.com/helex-solutions/md2pdf) service (see [PDF export](#pdf-export)). Every site prints properly from Ctrl-P regardless
