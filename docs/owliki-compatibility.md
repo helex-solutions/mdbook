@@ -130,6 +130,7 @@ which is stricter. mdbook normalizes content at build time so these never break:
 | Issue | Cause | Handling |
 |---|---|---|
 | `{{ … }}` treated as Vue interpolation | `{{def/csc/vsc:…}}` and any `{{…}}` | rendered `v-pre` (inline code / expanded), so Vue leaves them alone. A `{{` that is never closed, or has a backtick before its `}}`, is text: its braces are written as entities, and code after it stays code. The anchor of a heading like ``## {{ `x` }}`` now has the code's text in it, so a link to the old anchor needs changing |
+| `10^9^` or `10<sup>9</sup>` read as 109 | a page title, description, menu label, search index, outline and PDF contents have no markup | written as 10⁹, or as `10^2.5` when a sign has no raised form; a raised word such as 1<sup>st</sup> stays 1st. The anchor of such a heading is `10-9`, where it used to be `109` |
 | "Element is missing end tag" | Wiki.js unclosed `<span>` autolink-breakers (`Draw.<span>io`) | stripped during staging |
 | Custom elements | none are emitted today | the `MDBOOK_ELEMENTS` / `isCustomElement` pair is kept as one seam, since exempting a tag from only one half renders it as escaped literal markup |
 | Unknown fence language hard-fails the build | e.g. a stray ` ```s ` | normalized to a real language (`s → sh`); extend the alias map for others |

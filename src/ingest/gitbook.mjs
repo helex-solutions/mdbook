@@ -11,6 +11,7 @@ import path from 'node:path'
 import { walkMarkdown, makeExcluder } from './util.mjs'
 import { collectPdfs, prettifyPdfName } from './pdf.mjs'
 import { iconMarkup } from '../icons.mjs'
+import { raisedInMarkdown } from '../raised.mjs'
 
 const ITEM_RE = /^(\s*)[*-]\s+\[([^\]]*)\]\(([^)]+)\)/
 // An mdBook prefix or suffix chapter: a link alone on its line, with no bullet. The
@@ -218,7 +219,7 @@ function fmValue(fm, key) {
 // Without the override the H1 has to serve as page title, menu label AND search
 // result at once, which forces either a long heading or a cryptic menu entry —
 // `sidebarTitle` lets a page keep a descriptive H1 and a short menu label.
-function readMeta(abs) {
+export function readMeta(abs) {
   let text
   try {
     text = fs.readFileSync(abs, 'utf8')
@@ -229,7 +230,7 @@ function readMeta(abs) {
   const fm = block ? block[1] : ''
   const h1 = text.match(/^#\s+(.+?)\s*$/m)
   return {
-    label: (fm && fmValue(fm, 'sidebarTitle')) || (h1 ? h1[1].trim() : null),
+    label: raisedInMarkdown((fm && fmValue(fm, 'sidebarTitle')) || (h1 ? h1[1].trim() : '')) || null,
     icon: iconMarkup(fm ? fmValue(fm, 'icon') : null)
   }
 }

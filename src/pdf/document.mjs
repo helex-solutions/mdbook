@@ -7,6 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parse } from 'node-html-parser'
+import { raisedInHtml } from '../raised.mjs'
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -123,6 +124,9 @@ export function cleanArticle(doc) {
 
 // --------------------------------------------------------------- numbering ---
 
+// A heading's text for the contents page, where 10<sup>9</sup> has no markup.
+const textOf = (h) => parse(raisedInHtml(h.innerHTML)).textContent.trim()
+
 const AUTHORED = /^\d+(\.\d+)*\.?\s/
 
 /**
@@ -139,7 +143,7 @@ export function numberHeadings(doc, { wholeBook = false, section = 0 } = {}) {
   const toc = []
   for (const h of doc.querySelectorAll('h1, h2, h3, h4')) {
     const level = Number(h.tagName[1])
-    const text = h.textContent.trim()
+    const text = textOf(h)
     if (AUTHORED.test(text)) {
       toc.push({ level, text, id: h.getAttribute('id') || null })
       continue
@@ -277,7 +281,7 @@ export function renderSection(html, { dist, base = '/', numbered = true, wholeBo
 function collectToc(doc) {
   return doc.querySelectorAll('h1, h2, h3, h4').map((h) => ({
     level: Number(h.tagName[1]),
-    text: h.textContent.trim(),
+    text: textOf(h),
     id: h.getAttribute('id') || null
   }))
 }

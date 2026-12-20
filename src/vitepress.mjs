@@ -1,9 +1,13 @@
 // Builds a VitePress user-config object from mdbook's normalized site bundle.
 // Called by the generated staging `.vitepress/config.mjs`.
+import { fileURLToPath } from 'node:url'
 import { applyMarkdown } from './markdown/index.mjs'
 import { attrsOptions } from './markdown/attributes.mjs'
 import { MDBOOK_ELEMENTS } from './ingest/sanitize.mjs'
 import { markdownHooks } from './plugins.mjs'
+import { anchorText, raisedInHtml } from './raised.mjs'
+
+const RAISED = fileURLToPath(new URL('./raised.mjs', import.meta.url))
 
 // `openapi.proxy` -> Vite dev-server proxy. Requests from the try-it console
 // then leave the browser same-origin and are forwarded by the dev server, so an
@@ -20,6 +24,38 @@ function proxyConfig(bundle) {
         typeof target === 'string' ? { target, changeOrigin: true, secure: true } : target
       ])
     )
+  }
+}
+
+// The search index is made from a page's HTML without its tags. VitePress keeps a key
+// that starts with `_` out of the browser.
+const SEARCH = {
+  provider: 'local',
+  options: {
+    _render: async (src, env, md) => {
+      const html = md.render(src, env)
+      // A custom renderer replaces VitePress's own check, which keeps a page out.
+      return env.frontmatter?.search === false ? '' : raisedInHtml(html)
+    }
+  }
+}
+
+// VitePress reads the outline from the headings in the page. `null` when its source
+// no longer has the line this changes.
+export function outlineSource(code) {
+  const line = 'title: serializeHeader(el)'
+  if (!code.includes(line)) return null
+  return `import { raisedHeading } from ${JSON.stringify(RAISED)}\n` + code.replace(line, 'title: serializeHeader(raisedHeading(el))')
+}
+
+const outlinePlugin = {
+  name: 'mdbook:outline',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!/\/theme-default\/composables\/outline\.js/.test(id)) return null
+    const changed = outlineSource(code)
+    if (changed === null) this.warn('raised numbers in the outline are not marked: VitePress has changed')
+    return changed
   }
 }
 
@@ -77,7 +113,7 @@ function themeConfigFor(bundle, lang) {
   return {
     nav: resolveNav(bundle.navs?.[lang], userNav),
     sidebar: resolveSidebar(bundle.sidebars?.[lang], userSidebar, userSidebarExtra),
-    ...(bundle.search ? { search: { provider: 'local' } } : {}),
+    ...(bundle.search ? { search: SEARCH } : {}),
     ...(bundle.logo ? { logo: bundle.logo } : {}),
     ...(bundle.comments ? { comments: bundle.comments } : {}),
     ...(bundle.footer ? { footer: bundle.footer } : {}),
@@ -205,6 +241,7 @@ export function createMdbookConfig(bundle, { plugins = [] } = {}) {
     breaks: bundle.breaks ?? false,
     // VitePress loads markdown-it-attrs itself, before `config` below runs.
     attrs: attrsOptions,
+    anchor: { getTokensText: anchorText },
     config: (md) =>
       applyMarkdown(md, {
         web: bundle.web,
@@ -252,8 +289,8 @@ export function createMdbookConfig(bundle, { plugins = [] } = {}) {
     // Don't watch mdbook's own source as config deps — editing the tool while a
     // project dev server runs would otherwise restart it (Shiki-dispose race).
     ...(bundle.mdbookDir
-      ? { vite: { server: { watch: { ignored: [`${bundle.mdbookDir}/**`] }, ...proxyConfig(bundle) } } }
-      : { vite: { server: proxyConfig(bundle) } })
+      ? { vite: { plugins: [outlinePlugin], server: { watch: { ignored: [`${bundle.mdbookDir}/**`] }, ...proxyConfig(bundle) } } }
+      : { vite: { plugins: [outlinePlugin], server: proxyConfig(bundle) } })
   }
 
   // Single language: flat config. Multiple: VitePress `locales`.
@@ -278,6 +315,6 @@ export function createMdbookConfig(bundle, { plugins = [] } = {}) {
   }
   // Top-level themeConfig carries locale-independent settings (search index is
   // built once, across all locales).
-  const themeConfig = bundle.search ? { search: { provider: 'local' } } : {}
+  const themeConfig = bundle.search ? { search: SEARCH } : {}
   return { ...base, themeConfig, locales }
 }

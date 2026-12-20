@@ -15,6 +15,7 @@
 // — the conservative reading; a reader may miss a link, never see a gated title.
 import path from 'node:path'
 import { mapProse } from './sanitize.mjs'
+import { raisedInMarkdown } from '../raised.mjs'
 
 // [text](href) but NOT ![alt](src).
 const LINK_RE = /(?<!!)\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g
@@ -30,9 +31,9 @@ export function linkOf(dest) {
 
 // A page's label: its own title, else the first H1, else the file name.
 function titleOf(f, text) {
-  if (f.title) return f.title
+  if (f.title) return raisedInMarkdown(f.title)
   const h1 = text.replace(FM_RE, '').match(/^#\s+(.+?)\s*(?:\{[^}]*\})?\s*$/m)
-  if (h1) return h1[1].replace(/[*_`]/g, '').trim()
+  if (h1) return raisedInMarkdown(h1[1]).replace(/[*_`]/g, '').trim()
   const base = path.posix.basename(f.dest, '.md')
   return base === 'index' ? path.posix.basename(path.posix.dirname(f.dest)) || 'Home' : base
 }

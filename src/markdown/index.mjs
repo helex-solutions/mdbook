@@ -17,6 +17,7 @@ import { collapsible } from './collapsible.mjs'
 import { tabset } from './tabset.mjs'
 import { cardGrid } from './card-grid.mjs'
 import { diagrams } from './diagrams.mjs'
+import { raisedTitle } from '../raised.mjs'
 import { codeSpans } from './code-spans.mjs'
 import { codeCitation } from './code-citation.mjs'
 import { tableAttrs } from './table-attrs.mjs'
@@ -59,6 +60,7 @@ export function applyMarkdown(md, opts = {}) {
   md.use(mark) // ==highlight==
   md.use(sub) // H~2~O
   md.use(sup) // x^2^
+  md.use(raisedTitle) // 10^9^ in a heading -> 10⁹ in the page title
   md.use(footnote) // [^1]
   md.use(taskLists, { label: false })
 

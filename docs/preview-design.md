@@ -171,6 +171,8 @@ Two rules keep these from drifting:
 - Every markdown-it rule lives in `src/markdown/`, is registered only by `applyMarkdown`, and is
   shared. `src/preview/` adds the preview-only rules (`drawio` macro, source lines) through
   `applyMarkdown`'s existing `extraPlugins` option, never by patching shared rules.
+  There is one exception: `src/markdown/code-spans.mjs` replaces markdown-it's own rule for
+  inline code. It is registered by `applyMarkdown` too, so the preview gets it.
 - A shared fixture, `test/fixtures/preview/parity.md`, is rendered both ways (A-22). It uses
   every construct in the table above except those marked **Differs**, plus one ```` ```js ````
   fence. Before comparing, the test applies exactly these normalisations:
