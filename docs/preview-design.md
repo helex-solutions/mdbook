@@ -19,6 +19,8 @@ and the host widgets that wrap this component — lives in the platform specs. T
 the mdbook-level contract the implementation follows. mdbook neither stores documents nor
 resolves anything: it renders, and it calls a function the host gives it.
 
+DOC.20 and CONVERTER.nn are specifications of the first host and are kept outside this repository.
+
 ## Goals and non-goals
 
 **Goals**
@@ -382,9 +384,8 @@ The rules, in order of precedence:
    `backticks` rule consumes code spans, before any inline rule sees their text. Diagram fences
    (```` ```mermaid ````, ```` ```plantuml ````, ```` ```drawio ````) are fences too. A token
    inside them is text of the diagram source, rendered as written.
-   Markdown parsers read some rare forms of code differently. The converter and the DOC.20 save
-   check count as code only what every parser reads as code (CONVERTER.01 § The Markdown
-   tokens). So a save can refuse a token in a form that this preview shows as code.
+   The host counts as code what its own definition counts as code (CONVERTER.01 § The Markdown
+   tokens). So a save can refuse a token that this preview shows as code.
 2. **Escapes.** markdown-it's `escape` rule fires at a backslash and consumes it together
    with the next ASCII punctuation character, so `\$` becomes a literal `$` and `\{` a literal
    `{`. The `$` or `{` after a backslash is therefore never a position where another inline
