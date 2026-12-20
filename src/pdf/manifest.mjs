@@ -1,3 +1,5 @@
+import { raisedInHtml } from '../raised.mjs'
+
 // The page order a book — or one section's subpages — export follows, written to
 // `dist/pdf-manifest.json`.
 //
@@ -38,7 +40,7 @@ function walk(items, out, seen, sectionKey, parent = null) {
 // Menu labels may carry an icon prefix (an <img>/emoji the folder-tree menu
 // adds). A PDF's table of contents wants the words.
 function stripIcon(text) {
-  return String(text ?? '')
+  return raisedInHtml(text ?? '')
     .replace(/<[^>]+>/g, '')
     .trim()
 }
