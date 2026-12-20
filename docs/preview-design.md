@@ -391,8 +391,9 @@ The rules, in order of precedence:
    matches exactly `{{obf:` + LABEL + `}}`:
    - No whitespace inside the braces, and LABEL is case-sensitive.
    - Anything else that starts with `{{` (`{{obf:person}}`, `{{ obf:PERSON-2 }}`,
-     `{{obf:}}`) is left to `owliki_braces`, which shows it literally as inline code, as for
-     any unknown `{{…}}` today.
+     `{{obf:}}`) is left to `owliki_braces`, as for any unknown `{{…}}` today. It shows a
+     closed pair literally as inline code. A `{{` that is never closed, or has a backtick
+     before its `}}`, is text.
 4. **Variable** (`mdbook_var`, registered with `md.inline.ruler.before('escape', …)`) matches
    `$` + 36 characters in the canonical pattern of the token table, and nothing else:
    - The character before `$` (read from the source) is not a backslash and not a word

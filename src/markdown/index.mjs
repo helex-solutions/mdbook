@@ -17,11 +17,14 @@ import { collapsible } from './collapsible.mjs'
 import { tabset } from './tabset.mjs'
 import { cardGrid } from './card-grid.mjs'
 import { diagrams } from './diagrams.mjs'
+import { codeSpans } from './code-spans.mjs'
 import { codeCitation } from './code-citation.mjs'
 import { tableAttrs } from './table-attrs.mjs'
 import { attrsOptions } from './attributes.mjs'
 
 export function applyMarkdown(md, opts = {}) {
+  md.use(codeSpans) // `code` after a mark that is never closed
+
   // Community plugins matching the wiki renderer's syntax.
   md.use(attrs, attrsOptions) // {.is-info} {width=800 align=right} …
   md.use(multimdTable, { multiline: true, rowspan: true, headerless: true }) // ^^ ||| headerless tables
