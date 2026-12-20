@@ -89,3 +89,20 @@ test('braces: no {{ in text reaches Vue, however it was typed', () => {
     assert.match(bodyOf(html).textContent, /\{\{/)
   }
 })
+
+// The rule is a copy of markdown-it's own. Where no mark looks ahead, both must say the
+// same, so an update of markdown-it that reads code in another way shows here.
+test('code spans: without marks that look ahead the rule is the same as that of markdown-it', () => {
+  const stock = new MarkdownIt({ html: true })
+  const parts = ['`', '`', '``', '```', 'a', ' ', '  ', '\n', '\\', '*', '&amp;', 'b c']
+  let seed = 20261220
+  const pick = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n
+  let code = 0
+  for (let i = 0; i < 20000; i++) {
+    const src = Array.from({ length: 2 + pick(14) }, () => parts[pick(parts.length)]).join('')
+    const html = stock.render(src)
+    assert.equal(plain.render(src), html, JSON.stringify(src))
+    if (html.includes('<code>')) code++
+  }
+  assert.ok(code > 2000, `only ${code} texts had code`)
+})

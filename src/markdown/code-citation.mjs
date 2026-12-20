@@ -86,18 +86,48 @@ export function aliasLang(info) {
   return LANG_ALIAS[raw.toLowerCase()] || null
 }
 
+// The words behind the opening marks of a fence, without what could be markup.
+// VitePress writes the language into the page, and into an attribute, as it stands.
+// A title in brackets is kept: VitePress uses it for the tabs of a code group.
+export function plainInfo(info) {
+  const plain = (s) => s.replace(/[^\p{L}\p{M}\p{N}\s{}:=,+#._/-]/gu, '')
+  const raw = String(info || '')
+  const title = raw.match(/\[.*\]/)
+  if (!title) return plain(raw)
+  return plain(raw.slice(0, title.index)) + title[0] + plain(raw.slice(title.index + title[0].length))
+}
+
+// The tabs of a code group show the titles of its fences, or their languages. They are
+// text too. The fences themselves keep what they have, for the plugins that read it.
+function plainTabs(md) {
+  const name = 'container_code-group_open'
+  const open = md.renderer.rules[name]
+  if (!open) return
+  md.renderer.rules[name] = (tokens, idx, ...rest) => {
+    const fences = []
+    for (let i = idx + 1; i < tokens.length && tokens[i].type !== 'container_code-group_close'; i++)
+      if (tokens[i].type === 'fence') fences.push([tokens[i], tokens[i].info])
+    for (const [token, info] of fences)
+      token.info = plainInfo(info).replace(/\[.*\]/, (title) => md.utils.escapeHtml(title))
+    const html = open(tokens, idx, ...rest)
+    for (const [token, info] of fences) token.info = token.info.endsWith(' active') ? `${info} active` : info
+    return html
+  }
+}
+
 export function codeCitation(md) {
   const escapeHtml = md.utils.escapeHtml
   // VitePress has already wrapped the fence renderer (copy button, language
   // badge); wrap that in turn so the citation sits above the whole block.
   const fence = md.renderer.rules.fence || ((tokens, idx, o, e, self) => self.renderToken(tokens, idx, o))
+  plainTabs(md)
 
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {
     const token = tokens[idx]
     const cite = parseCitation(token.info)
     if (!cite) {
       const alias = aliasLang(token.info)
-      if (alias) token.info = alias
+      token.info = alias || plainInfo(token.info)
       return fence(tokens, idx, options, env, self)
     }
     // Rewrite before delegating: the inner renderer derives both the Shiki
