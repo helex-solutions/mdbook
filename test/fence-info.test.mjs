@@ -77,3 +77,27 @@ test('fence info: {1} elsewhere than on a fence is no attribute', () => {
   for (const src of ['# A {1}', 'text {1}', '- a {1}', '`a`{1}'])
     for (const el of bodyOf(site.render(src)).querySelectorAll('*')) assert.equal(el.hasAttribute('1'), false, el.outerHTML)
 })
+
+test('fence info: line numbers beyond the limit mark nothing, and the page is built', () => {
+  const lines = (info) => bodyOf(site.render(`~~~${info}\na\nb\n~~~`)).querySelectorAll('.highlighted').length
+  assert.equal(lines('js {1-10000}'), 2)
+  for (const marks of ['1-10001', '1-99999999', '99999999', '99999998-99999999', '1-6000,1-6000', `1${'0'.repeat(400)}`, '1-9999,'.repeat(50) + '1'])
+    assert.equal(lines(`js {${marks}}`), 0, marks)
+})
+
+test('fence info: marked lines keep the other attributes of the block', () => {
+  const [token] = site.parse('~~~js {.wide #a} {1}\na\n~~~', {})
+  site.renderer.render([token], site.options, {})
+  assert.deepEqual(token.attrs, [['1', ''], ['class', 'wide'], ['id', 'a']])
+})
+
+test('fence info: braces in the path above quoted code do not reach Vue', () => {
+  for (const file of ['src/a/File{{x}}.java', '{{1+1}}.java', '{{a.b.c}}.java'])
+    for (const [info, label] of [[`43:58:${file}`, `${file}:43-58`], [`${file}:3`, `${file}:3`], [file, file]]) {
+      const html = site.render(`~~~${info}\na\n~~~`)
+      const { code, errors } = compileTemplate({ source: html, filename: 'x.vue', id: 'x' })
+      assert.deepEqual(errors, [], html)
+      assert.ok(!code.includes('toDisplayString'), code)
+      assert.equal(bodyOf(html).querySelector('.mdbook-code-cite-path').textContent, label)
+    }
+})

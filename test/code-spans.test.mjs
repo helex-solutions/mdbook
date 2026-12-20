@@ -91,8 +91,8 @@ test('braces: no {{ in text reaches Vue, however it was typed', () => {
 })
 
 // The rule must say the same as markdown-it's own, so an update of markdown-it that reads
-// code in another way shows here. Its own remembers the backticks it has passed and can
-// miss code because of that, so here it starts without that memory each time.
+// code in another way shows here. The comparison starts its rule with no memory of
+// earlier runs of backticks.
 const stock = new MarkdownIt({ html: true })
 const own = stock.inline.ruler.__rules__.find((r) => r.name === 'backticks').fn
 stock.inline.ruler.at('backticks', (state, silent) => {
