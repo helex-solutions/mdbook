@@ -97,6 +97,9 @@ export function plainInfo(info) {
   return plain(raw.slice(0, title.index)) + title[0] + plain(raw.slice(title.index + title[0].length))
 }
 
+// Text for a page that Vue compiles: it would read {{ }} as an expression.
+const plainText = (md, text) => md.utils.escapeHtml(text).replace(/\{/g, '&#123;').replace(/\}/g, '&#125;')
+
 // The tabs of a code group show the titles of its fences, or their languages. They are
 // text too. The fences themselves keep what they have, for the plugins that read it.
 function plainTabs(md) {
@@ -108,15 +111,42 @@ function plainTabs(md) {
     for (let i = idx + 1; i < tokens.length && tokens[i].type !== 'container_code-group_close'; i++)
       if (tokens[i].type === 'fence') fences.push([tokens[i], tokens[i].info])
     for (const [token, info] of fences)
-      token.info = plainInfo(info).replace(/\[.*\]/, (title) => md.utils.escapeHtml(title))
+      token.info = plainInfo(info).replace(/\[.*\]/, (title) => plainText(md, title))
     const html = open(tokens, idx, ...rest)
     for (const [token, info] of fences) token.info = token.info.endsWith(' active') ? `${info} active` : info
     return html
   }
 }
 
+// The lines to mark, as in ```js {1,3-4}. markdown-it-attrs reads them as an attribute, and
+// the list of allowed attributes drops it. They are kept aside before that, on a fence only.
+const LINES = /\{(\d[\d,-]*)\}/
+// VitePress lists every line of a range, so the numbers have an end. Beyond it nothing is marked.
+const MOST_LINES = 10_000
+
+function withinLimit(lines) {
+  let count = 0
+  for (const range of lines.split(',')) {
+    const [from, to = from] = range.split('-').map(Number)
+    if (from > MOST_LINES || to > MOST_LINES) return false
+    count += Math.max(1, to - from + 1)
+  }
+  return count <= MOST_LINES
+}
+
+function markedLines(md) {
+  // VitePress's own markdown-it-attrs comes first, so before the first rule of that name.
+  if (!md.core.ruler.__rules__.some((r) => r.name === 'curly_attributes')) return
+  md.core.ruler.before('curly_attributes', 'mdbook_marked_lines', (state) => {
+    for (const t of state.tokens) {
+      const lines = t.type === 'fence' && LINES.exec(t.info)
+      if (lines && withinLimit(lines[1])) t.meta = { ...t.meta, lines: lines[1] }
+    }
+  })
+}
+
 export function codeCitation(md) {
-  const escapeHtml = md.utils.escapeHtml
+  markedLines(md)
   // VitePress has already wrapped the fence renderer (copy button, language
   // badge); wrap that in turn so the citation sits above the whole block.
   const fence = md.renderer.rules.fence || ((tokens, idx, o, e, self) => self.renderToken(tokens, idx, o))
@@ -124,6 +154,8 @@ export function codeCitation(md) {
 
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {
     const token = tokens[idx]
+    // VitePress takes the lines from the first attribute. The others stay behind it.
+    if (token.meta?.lines) token.attrs = [[token.meta.lines, ''], ...(token.attrs || [])]
     const cite = parseCitation(token.info)
     if (!cite) {
       const alias = aliasLang(token.info)
@@ -135,7 +167,7 @@ export function codeCitation(md) {
     token.info = cite.lang
     return (
       `<div class="mdbook-code-cite">` +
-      `<div class="mdbook-code-cite-path">${escapeHtml(cite.label)}</div>` +
+      `<div class="mdbook-code-cite-path">${plainText(md, cite.label)}</div>` +
       fence(tokens, idx, options, env, self) +
       `</div>`
     )
