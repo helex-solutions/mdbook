@@ -108,7 +108,10 @@ function plainTabs(md) {
     for (let i = idx + 1; i < tokens.length && tokens[i].type !== 'container_code-group_close'; i++)
       if (tokens[i].type === 'fence') fences.push([tokens[i], tokens[i].info])
     for (const [token, info] of fences)
-      token.info = plainInfo(info).replace(/\[.*\]/, (title) => md.utils.escapeHtml(title))
+      // Vue reads {{ }} in the label, and a title may hold them.
+      token.info = plainInfo(info).replace(/\[.*\]/, (title) =>
+        md.utils.escapeHtml(title).replace(/\{/g, '&#123;').replace(/\}/g, '&#125;')
+      )
     const html = open(tokens, idx, ...rest)
     for (const [token, info] of fences) token.info = token.info.endsWith(' active') ? `${info} active` : info
     return html

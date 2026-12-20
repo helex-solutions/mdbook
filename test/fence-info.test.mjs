@@ -35,6 +35,17 @@ test('fence info: the title of a tab is text', () => {
   assert.equal(body.querySelector('label b'), null)
 })
 
+test('fence info: braces in the title of a tab do not reach Vue', () => {
+  for (const title of ['{{ 1+1 }}', '{{ x.y.z }}', '{ { a } }', '{{{ a }}}', 'a }} {{ b', '&#123;{ c }}']) {
+    const html = site.render(`::: code-group\n~~~js [${title}]\na\n~~~\n~~~sh {1} [npm]\nb\n~~~\n:::`)
+    const { code, errors } = compileTemplate({ source: html, filename: 'x.vue', id: 'x' })
+    assert.deepEqual(errors, [], html)
+    const label = bodyOf(html).querySelector('label')
+    assert.ok(!label.outerHTML.includes('toDisplayString') && !code.includes('toDisplayString'), code)
+    assert.equal(label.textContent, title)
+  }
+})
+
 test('fence info: languages, lines, numbers and titles work as before', () => {
   for (const info of ['js', 'c++', 'c#', 'objective-c', 'vue-html', 'js{1,3-4}', 'ts:line-numbers {1}', 'ts:line-numbers=2',
     'sh [npm install]', 'js {1} active', 'жс'])

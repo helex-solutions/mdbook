@@ -90,19 +90,65 @@ test('braces: no {{ in text reaches Vue, however it was typed', () => {
   }
 })
 
-// The rule is a copy of markdown-it's own. Where no mark looks ahead, both must say the
-// same, so an update of markdown-it that reads code in another way shows here.
-test('code spans: without marks that look ahead the rule is the same as that of markdown-it', () => {
-  const stock = new MarkdownIt({ html: true })
+// The rule must say the same as markdown-it's own, so an update of markdown-it that reads
+// code in another way shows here. Its own remembers the backticks it has passed and can
+// miss code because of that, so here it starts without that memory each time.
+const stock = new MarkdownIt({ html: true })
+const own = stock.inline.ruler.__rules__.find((r) => r.name === 'backticks').fn
+stock.inline.ruler.at('backticks', (state, silent) => {
+  state.backticks = {}
+  state.backticksScanned = false
+  return own(state, silent)
+})
+
+test('code spans: a longer run of backticks before it does not hide a piece of code', () => {
+  const codes = (src) => [...bodyOf(site.render(src)).querySelectorAll('code')].map((c) => c.textContent)
+  assert.deepEqual(codes('```b c````*` ````b c`*`'), ['*` ', '*'])
+})
+
+test('code spans: the rule is the same as that of markdown-it', () => {
+  const fixed = [
+    '` a `', '`  a  `', '` a`', '`a `', '`  `', '` `', '` a b `', '`` ` ``', '`` a ` b ``', '`a\nb`', '`\na\n`', '` a\nb `',
+    '`a``', '``a`', '```a``', '`a`` b`', '``a``` b``', '`', '``', 'a `', '`a`b`', '\\`a`', '`a\\`', '`&amp;`', '` \n `'
+  ]
+  for (const src of fixed) assert.equal(plain.render(src), stock.render(src), JSON.stringify(src))
+
+  // xorshift: every bit of it is as good as the others
   const parts = ['`', '`', '``', '```', 'a', ' ', '  ', '\n', '\\', '*', '&amp;', 'b c']
   let seed = 20261220
-  const pick = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n
+  const pick = (n) => {
+    seed ^= seed << 13
+    seed ^= seed >>> 17
+    seed ^= seed << 5
+    return (seed >>> 0) % n
+  }
+  const seen = new Set()
   let code = 0
+  let stripped = 0
   for (let i = 0; i < 20000; i++) {
     const src = Array.from({ length: 2 + pick(14) }, () => parts[pick(parts.length)]).join('')
     const html = stock.render(src)
     assert.equal(plain.render(src), html, JSON.stringify(src))
+    seen.add(src)
     if (html.includes('<code>')) code++
+    if (/(^|[^`])`+ [^`]*[^` ][^`]* `+([^`]|$)/.test(src) && html.includes('<code>')) stripped++
   }
+  assert.ok(seen.size > 15000, `only ${seen.size} texts differ`)
   assert.ok(code > 2000, `only ${code} texts had code`)
+  assert.ok(stripped > 100, `only ${stripped} texts had code between blanks`)
+})
+
+// A rule may be told to read only a part of the text. Code does not reach over its end.
+test('code spans: code ends within the text that is read', () => {
+  const read = (text, length) => {
+    const tokens = []
+    const state = new plain.inline.State(text, plain, {}, tokens)
+    state.posMax = length
+    plain.inline.ruler.__rules__.find((r) => r.name === 'backticks').fn(state, false)
+    return [state.pos, state.pending, tokens.map((t) => t.content)]
+  }
+  assert.deepEqual(read('`a` b', 3), [3, '', ['a']])
+  assert.deepEqual(read('`a` b', 2), [1, '`', []])
+  assert.deepEqual(read('``a`` b', 5), [5, '', ['a']])
+  assert.deepEqual(read('``a`` b', 4), [2, '``', []])
 })
