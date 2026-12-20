@@ -21,6 +21,7 @@
 import path from 'node:path'
 import yaml from 'js-yaml'
 import { resolveHref, visibleOn, linkOf } from './link-index.mjs'
+import { raisedInMarkdown } from '../raised.mjs'
 
 export const MAX_PATH = 50
 const FM = /^---\r?\n([\s\S]*?)\r?\n---/
@@ -125,7 +126,7 @@ export function buildPrerequisites(pages, { readText, base = '/' } = {}) {
   const next = new Map()
   for (const [dest, list] of before) for (const to of list) (next.get(to) || next.set(to, []).get(to)).push(dest)
 
-  const titleOf = (p) => p.names?.[0] || path.posix.basename(p.dest, '.md')
+  const titleOf = (p) => raisedInMarkdown(p.names?.[0] || '') || path.posix.basename(p.dest, '.md')
   const shown = (page) => (d) => {
     const other = byDest.get(d)
     return other && visibleOn({ access: other.access || 'public' }, { access: page.access || 'public' })

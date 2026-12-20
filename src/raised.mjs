@@ -23,22 +23,54 @@ export function raised(text) {
 // An anchor is made of letters and digits only, and there ⁹ would become 9 again.
 // The `^` becomes a hyphen: 10<sup>9</sup> gives `10-9`.
 const raisedInAnchor = (text) => {
-  const s = text.trim()
+  const s = text.trim().replace(/[−–]/g, '-')
   return !s || WORD.test(s) ? s : `^${s}`
 }
 
-// The number of a footnote is a link, not a part of the text before it.
-const SUP = /<sup(?![^>]*\bfootnote-ref\b)(?:\s[^>]*)?>([\s\S]*?)<\/sup\s*>/gi
-const withoutTags = (s) => s.replace(/<[^>]*>/g, '')
+// Both read the text once from front to back. A pattern would start anew at every tag that
+// is never closed, and a long page of those would hold up the build.
+function withoutTags(html) {
+  let out = ''
+  let at = 0
+  for (;;) {
+    const open = html.indexOf('<', at)
+    const close = open === -1 ? -1 : html.indexOf('>', open)
+    if (close === -1) return out + html.slice(at)
+    out += html.slice(at, open)
+    at = close + 1
+  }
+}
+
+/** `html` with each piece of raised text given to `write`. */
+function replaceRaised(html, write) {
+  const opening = /<sup(?=[\s>])/gi
+  const closing = /<\/sup\s*>/gi
+  let out = ''
+  let at = 0
+  for (let m; (m = opening.exec(html)); ) {
+    const end = html.indexOf('>', m.index)
+    if (end === -1) break
+    opening.lastIndex = end + 1
+    // The number of a footnote is a link, not a part of the text before it.
+    if (/\bfootnote-ref\b/.test(html.slice(m.index, end))) continue
+    closing.lastIndex = end + 1
+    const last = closing.exec(html)
+    if (!last) break
+    out += html.slice(at, m.index) + write(html.slice(end + 1, last.index))
+    at = opening.lastIndex = closing.lastIndex
+  }
+  return out + html.slice(at)
+}
 
 /** HTML with its raised text written as plain text. */
-export const raisedInHtml = (html) => String(html).replace(SUP, (_, s) => raised(withoutTags(s)))
+export const raisedInHtml = (html) => replaceRaised(String(html), (s) => raised(withoutTags(s)))
 
 /** Markdown with its raised text, as a tag or as `^9^`, written as plain text. */
 export const raisedInMarkdown = (text) =>
-  String(text)
-    .replace(/(?<![[\\])\^([^\s^]+)\^/g, (_, s) => `<sup>${s}</sup>`)
-    .replace(SUP, (_, s) => raised(withoutTags(s).replace(/[*_`]/g, '').replace(/\\([!-/:-@[-`{-~])/g, '$1')))
+  replaceRaised(
+    String(text).replace(/(?<![[\\])\^([^\s^]+)\^/g, (_, s) => `<sup>${s}</sup>`),
+    (s) => raised(withoutTags(s).replace(/[*_`]/g, '').replace(/\\([!-/:-@[-`{-~])/g, '$1'))
+  )
 
 const SHOWN = new Set(['text', 'code_inline', 'emoji'])
 

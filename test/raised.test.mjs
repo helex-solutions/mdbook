@@ -1,15 +1,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { JSDOM } from 'jsdom'
 import { createMarkdownRenderer } from 'vitepress'
 import { readMeta } from '../src/ingest/gitbook.mjs'
 import { applySeoFrontmatter, deriveDescription } from '../src/ingest/seo.mjs'
+import { buildPrerequisites } from '../src/ingest/prerequisites.mjs'
 import { buildPdfManifest } from '../src/pdf/manifest.mjs'
 import { renderSection } from '../src/pdf/document.mjs'
 import { raised, raisedHeading, raisedInHtml, raisedInMarkdown } from '../src/raised.mjs'
-import { createMdbookConfig, outlineSource } from '../src/vitepress.mjs'
+import { createMdbookConfig, outlinePlugin, outlineSource } from '../src/vitepress.mjs'
 
 // A raised number keeps its meaning where a page's text is shown without markup:
 // 10<sup>9</sup> is never "109".
@@ -24,7 +29,7 @@ const CASES = [
   ['10<sup>9</sup>/L', '10⁹/L', '10-9-l'],
   ['10^9^/L', '10⁹/L', '10-9-l'],
   ['10<SUP>-6</SUP>', '10⁻⁶', '10-6'],
-  ['10<sup>−6</sup>', '10⁻⁶', '10-−6'],
+  ['10<sup>−6</sup>', '10⁻⁶', '10-6'],
   ['**10<sup>12</sup>** x', '10¹² x', '10-12-x'],
   ['10<sup>**3**</sup>', '10³', '10-3'],
   ['10<sup>2.5</sup>', '10^2.5', '10-2-5'],
@@ -105,4 +110,84 @@ test('raised: one sign, several, and HTML', () => {
   assert.equal(raised(''), '')
   assert.equal(raised('1,2'), '^1,2')
   assert.equal(raisedInHtml('a<sup>2</sup> <sup class="footnote-ref"><a href="#fn1">[1]</a></sup>'), 'a² <sup class="footnote-ref"><a href="#fn1">[1]</a></sup>')
+})
+
+test('raised: a VitePress without the line of the outline stops the build', () => {
+  const error = (m) => {
+    throw new Error(m)
+  }
+  const plugin = (command) => {
+    const p = outlinePlugin()
+    p.configResolved({ command })
+    return p
+  }
+  const id = '/x/theme-default/composables/outline.js'
+  const good = 'const h = { title: serializeHeader(el) }'
+  // Another line.
+  assert.throws(() => plugin('build').transform.call({ error }, 'other', id), /serializeHeader.*outline\.js/)
+  // Another file: the line is never asked for.
+  assert.throws(() => plugin('build').buildEnd.call({ error }), /serializeHeader.*outline\.js/)
+  const p = plugin('build')
+  assert.equal(p.transform.call({ error }, 'other', '/x/other.js'), null)
+  assert.match(p.transform.call({ error }, good, id), /raisedHeading\(el\)/)
+  p.buildEnd.call({ error })
+  // A fault of another kind is not hidden, and the dev server may stop before any page is open.
+  plugin('build').buildEnd.call({ error }, new Error('x'))
+  plugin('serve').buildEnd.call({ error })
+})
+
+test('raised: the pages to read first', () => {
+  const pages = [
+    { dest: 'a.md', names: ['Cells 10<sup>9</sup>'] },
+    { dest: 'b.md', names: ['B'] }
+  ]
+  const readText = (d) => (d === 'b.md' ? '---\nprerequisites: [a.md]\n---\n' : '')
+  assert.equal(buildPrerequisites(pages, { readText }).of('b.md').before[0].text, 'Cells 10⁹')
+})
+
+test('raised: tags that are never closed take no time', () => {
+  const n = 50_000
+  const texts = ['<sup>', '<sup class="', '<sup>x', '<sup class="footnote-ref">', '<sup>1</sup', '</sup ', '<', '^', '^a'].map((s) => s.repeat(n))
+  texts.push(`<sup>${'<'.repeat(n)}</sup>`)
+  for (const s of texts)
+    for (const f of [raisedInHtml, raisedInMarkdown]) {
+      const start = performance.now()
+      f(s)
+      const ms = performance.now() - start
+      assert.ok(ms < 1000, `${f.name} of ${s.slice(0, 20)}…: ${Math.round(ms)} ms`)
+    }
+})
+
+// The pattern that the reader replaces, for texts short enough for it.
+test('raised: reads tags as a pattern would', () => {
+  const SUP = /<sup(?![^>]*\bfootnote-ref\b)(?:\s[^>]*)?>([\s\S]*?)<\/sup\s*>/gi
+  const pattern = (html) => html.replace(SUP, (_, s) => raised(s.replace(/<[^>]*>/g, '')))
+  const parts = ['<sup>', '<SUP class="x">', '</sup>', '</sup >', '<sup class="footnote-ref">', '<sup', '<supx>', '<b>', '</b>', '<', '>', '9', '-', 'ab', ' ']
+  let seed = 1
+  const next = (n) => (seed = (seed * 48271) % 2147483647) % n
+  for (let i = 0; i < 20_000; i++) {
+    const s = Array.from({ length: 1 + next(10) }, () => parts[next(parts.length)]).join('')
+    assert.equal(raisedInHtml(s), pattern(s), s)
+  }
+})
+
+test('raised: a built site, in its search index and outline', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raised-'))
+  try {
+    fs.mkdirSync(`${dir}/site/.mdbook`, { recursive: true })
+    fs.writeFileSync(`${dir}/site/README.md`, '# Cells 10<sup>9</sup>/L\n\n## Limit 10^-3^ mol\n\nText.\n')
+    const bin = fileURLToPath(new URL('../bin/mdbook.mjs', import.meta.url))
+    const run = spawnSync(process.execPath, [bin, 'build', '--project', `${dir}/site`, '--out', `${dir}/out`], { encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const chunks = fs
+      .readdirSync(`${dir}/out/assets`, { recursive: true })
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => [f, fs.readFileSync(`${dir}/out/assets/${f}`, 'utf8')])
+    const search = chunks.filter(([f]) => f.includes('localSearchIndex')).map(([, text]) => text).join('')
+    assert.match(search, /Cells 10⁹\/L/)
+    assert.match(search, /Limit 10⁻³ mol/)
+    assert.ok(chunks.some(([, text]) => text.includes('sup:not(.footnote-ref)')))
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })

@@ -42,20 +42,39 @@ const SEARCH = {
 
 // VitePress reads the outline from the headings in the page. `null` when its source
 // no longer has the line this changes.
+const OUTLINE_LINE = 'title: serializeHeader(el)'
 export function outlineSource(code) {
-  const line = 'title: serializeHeader(el)'
-  if (!code.includes(line)) return null
-  return `import { raisedHeading } from ${JSON.stringify(RAISED)}\n` + code.replace(line, 'title: serializeHeader(raisedHeading(el))')
+  if (!code.includes(OUTLINE_LINE)) return null
+  return `import { raisedHeading } from ${JSON.stringify(RAISED)}\n` + code.replace(OUTLINE_LINE, 'title: serializeHeader(raisedHeading(el))')
 }
 
-const outlinePlugin = {
-  name: 'mdbook:outline',
-  enforce: 'pre',
-  transform(code, id) {
-    if (!/\/theme-default\/composables\/outline\.js/.test(id)) return null
-    const changed = outlineSource(code)
-    if (changed === null) this.warn('raised numbers in the outline are not marked: VitePress has changed')
-    return changed
+// Without this change an outline shows 10⁹ as 109, which no one would notice. So a
+// VitePress that has another file or another line stops the build.
+const OUTLINE_CHANGED =
+  `mdbook cannot mark raised numbers in the outline: this version of VitePress has no line "${OUTLINE_LINE}" ` +
+  'in dist/client/theme-default/composables/outline.js. Install the VitePress version that mdbook was tested with, ' +
+  'or change outlineSource in mdbook\'s src/vitepress.mjs to the new line.'
+
+export function outlinePlugin() {
+  let building = false
+  let done = false
+  return {
+    name: 'mdbook:outline',
+    enforce: 'pre',
+    configResolved(config) {
+      building = config.command === 'build'
+    },
+    transform(code, id) {
+      if (!/\/theme-default\/composables\/outline\.js/.test(id)) return null
+      const changed = outlineSource(code)
+      if (changed === null) this.error(OUTLINE_CHANGED)
+      done = true
+      return changed
+    },
+    // The browser and the server are built at the same time, and share this plugin.
+    buildEnd(error) {
+      if (building && !error && !done) this.error(OUTLINE_CHANGED)
+    }
   }
 }
 
@@ -289,8 +308,8 @@ export function createMdbookConfig(bundle, { plugins = [] } = {}) {
     // Don't watch mdbook's own source as config deps — editing the tool while a
     // project dev server runs would otherwise restart it (Shiki-dispose race).
     ...(bundle.mdbookDir
-      ? { vite: { plugins: [outlinePlugin], server: { watch: { ignored: [`${bundle.mdbookDir}/**`] }, ...proxyConfig(bundle) } } }
-      : { vite: { plugins: [outlinePlugin], server: proxyConfig(bundle) } })
+      ? { vite: { plugins: [outlinePlugin()], server: { watch: { ignored: [`${bundle.mdbookDir}/**`] }, ...proxyConfig(bundle) } } }
+      : { vite: { plugins: [outlinePlugin()], server: proxyConfig(bundle) } })
   }
 
   // Single language: flat config. Multiple: VitePress `locales`.
