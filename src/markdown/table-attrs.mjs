@@ -5,6 +5,8 @@
 // after a table, and applies it to the table element instead (then drops the
 // paragraph). This is what makes `{.dense}` (and other attrs) work on tables, so
 // they render the same as in the wiki. See docs/owliki-compatibility.md §7.1.
+import { ALLOWED_ATTRIBUTES } from './attributes.mjs'
+
 const CURLY_ONLY = /^\s*(\{[.#][^}]*\})\s*$/
 
 function applyCurly(token, curly) {
@@ -18,7 +20,8 @@ function applyCurly(token, curly) {
       token.attrSet('id', part.slice(1))
     } else if (part.includes('=')) {
       const eq = part.indexOf('=')
-      token.attrSet(part.slice(0, eq), part.slice(eq + 1).replace(/^["']|["']$/g, ''))
+      const name = part.slice(0, eq)
+      if (ALLOWED_ATTRIBUTES.includes(name)) token.attrSet(name, part.slice(eq + 1).replace(/^["']|["']$/g, ''))
     }
   }
 }

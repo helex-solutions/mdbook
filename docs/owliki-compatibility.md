@@ -19,7 +19,7 @@ Legend: ✅ full parity · 🟡 works with a caveat · 🔴 not supported static
 
 | Feature | Syntax | Wiki plugin | mdbook | Notes |
 |---|---|---|---|---|
-| Attribute lists | `{.class #id key=val}` | markdown-it-attrs | ✅ | Same plugin |
+| Attribute lists | `{.class #id key=val}` | markdown-it-attrs | 🟡 | Same plugin, limited to `class`, `id`, `width`, `height`, `align`, `title`, `colspan` and `rowspan`; any other name is dropped |
 | Emoji | `:smile:` | markdown-it-emoji | ✅ | VitePress built-in |
 | Subscript / Superscript | `H~2~O` / `x^2^` | markdown-it-sub/-sup | ✅ | |
 | Highlight | `==mark==` | markdown-it-mark | ✅ | |

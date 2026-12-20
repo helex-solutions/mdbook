@@ -1,6 +1,7 @@
 // Builds a VitePress user-config object from mdbook's normalized site bundle.
 // Called by the generated staging `.vitepress/config.mjs`.
 import { applyMarkdown } from './markdown/index.mjs'
+import { attrsOptions } from './markdown/attributes.mjs'
 import { MDBOOK_ELEMENTS } from './ingest/sanitize.mjs'
 import { markdownHooks } from './plugins.mjs'
 
@@ -202,6 +203,8 @@ export function createMdbookConfig(bundle, { plugins = [] } = {}) {
   const markdown = {
     // Owliki renders single newlines as <br> (markdown-it breaks:true).
     breaks: bundle.breaks ?? false,
+    // VitePress loads markdown-it-attrs itself, before `config` below runs.
+    attrs: attrsOptions,
     config: (md) =>
       applyMarkdown(md, {
         web: bundle.web,
