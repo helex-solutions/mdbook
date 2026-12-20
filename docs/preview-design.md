@@ -19,6 +19,8 @@ and the host widgets that wrap this component — lives in the platform specs. T
 the mdbook-level contract the implementation follows. mdbook neither stores documents nor
 resolves anything: it renders, and it calls a function the host gives it.
 
+DOC.20 and CONVERTER.nn are specifications of the first host and are kept outside this repository.
+
 ## Goals and non-goals
 
 **Goals**
@@ -348,7 +350,7 @@ This table is shared, unchanged in meaning, by every spec that uses these tokens
 | Hidden data | `{{obf:LABEL}}` where LABEL matches `[A-Z][A-Z-]*(-[0-9]+)?` (e.g. `PERSON-2`, `ADDRESS-1`, `PHONE-1`, `DOB-2`) | A value was removed. The Markdown holds no value and no reference that resolves to it. | A masked chip showing LABEL | The same masked chip — never resolved |
 | Variable | `$` followed by a lowercase canonical UUID (`$[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`), not preceded by a backslash or a word character | A value registered in a context (e.g. one HealthBeat application) | A variable chip showing the label the host gives for the id, else "variable" | The resolved value, marked as a variable |
 
-- `\$` escapes a literal dollar. Tokens are not recognised inside code spans or fenced code blocks.
+- `\$` escapes a literal dollar. Tokens are not recognised in code (§2.2 rule 1).
 - Variable ids are random (UUID v4), never derived from the value or from patient data.
 - Values are resolved only on the server, in the context that registered the variable, for a
   caller the context owner allows. They are never written into an mdbook static build, a
@@ -382,6 +384,8 @@ The rules, in order of precedence:
    `backticks` rule consumes code spans, before any inline rule sees their text. Diagram fences
    (```` ```mermaid ````, ```` ```plantuml ````, ```` ```drawio ````) are fences too. A token
    inside them is text of the diagram source, rendered as written.
+   The host counts as code what its own definition counts as code (CONVERTER.01 § The Markdown
+   tokens). So a save can refuse a token that this preview shows as code.
 2. **Escapes.** markdown-it's `escape` rule fires at a backslash and consumes it together
    with the next ASCII punctuation character, so `\$` becomes a literal `$` and `\{` a literal
    `{`. The `$` or `{` after a backslash is therefore never a position where another inline
