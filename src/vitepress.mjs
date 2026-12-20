@@ -5,7 +5,8 @@ import { applyMarkdown } from './markdown/index.mjs'
 import { attrsOptions } from './markdown/attributes.mjs'
 import { MDBOOK_ELEMENTS } from './ingest/sanitize.mjs'
 import { markdownHooks } from './plugins.mjs'
-import { anchorText, raisedInHtml } from './raised.mjs'
+import { anchorText } from './raised.mjs'
+import { searchHtml } from './search.mjs'
 
 const RAISED = fileURLToPath(new URL('./raised.mjs', import.meta.url))
 
@@ -35,7 +36,7 @@ const SEARCH = {
     _render: async (src, env, md) => {
       const html = md.render(src, env)
       // A custom renderer replaces VitePress's own check, which keeps a page out.
-      return env.frontmatter?.search === false ? '' : raisedInHtml(html)
+      return env.frontmatter?.search === false ? '' : searchHtml(html)
     }
   }
 }

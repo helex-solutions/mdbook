@@ -26,16 +26,19 @@ export function raised(text) {
   return signs.every(Boolean) ? signs.join('') : `^${s}`
 }
 
-/** Lowered text in plain text, after a `_` when a sign has no lowered form. Without a digit, as in Cmax, it is joined. */
-export function lowered(text) {
+/**
+ * Lowered text in plain text, after a `_` when a sign has no lowered form. Without a digit, as in Cmax, it is joined,
+ * but not behind a digit: 10<sub>n</sub> is not 10n.
+ */
+export function lowered(text, before = '') {
   const s = String(text).trim()
-  if (!s || (!/\p{N}/u.test(s) && /\p{L}/u.test(s))) return s
+  if (!s || (!/\p{N}/u.test(s) && /\p{L}/u.test(s) && !/\p{N}$/u.test(before))) return s
   const signs = [...s].map((c) => LOW_SIGNS[c])
   return signs.every(Boolean) ? signs.join('') : `_${s}`
 }
 
 const WRITE = { sup: raised, sub: lowered }
-const inText = (text, kind) => WRITE[kind](text)
+const inText = (text, kind, before) => WRITE[kind](text, before)
 
 // An anchor is made of letters and digits only, and there ⁹ would become 9 again.
 // The `^` becomes a hyphen: 10<sup>9</sup> gives `10-9`.
@@ -60,11 +63,23 @@ function withoutTags(html) {
   }
 }
 
-/** `html` with each piece of raised text given to `write`. One kind may stand in the other, as in x<sup>1<sub>2</sub></sup>. */
+/** The last sign of `html` that is not in a tag, or `known` when there is none. */
+function lastSign(html, known) {
+  for (let end = html.length; end > 0; ) {
+    if (html[end - 1] !== '>') return html.slice(Math.max(0, end - 2), end)
+    const open = html.lastIndexOf('<', end - 1)
+    if (open === -1) return '>'
+    end = open
+  }
+  return known
+}
+
+/** `html` with each piece of raised text given to `write`, with what stands before it. One kind may stand in the other, as in x<sup>1<sub>2</sub></sup>. */
 function replaceRaised(html, write) {
   const opening = /<(su[bp])(?=[\s>])/gi
   const closings = { sup: /<\/sup\s*>/gi, sub: /<\/sub\s*>/gi }
   let out = ''
+  let before = ''
   let at = 0
   for (let m; (m = opening.exec(html)); ) {
     const end = html.indexOf('>', m.index)
@@ -81,14 +96,18 @@ function replaceRaised(html, write) {
       closings[kind] = null // no other is closed either
       continue
     }
-    out += html.slice(at, m.index) + write(replaceRaised(html.slice(end + 1, last.index), write), kind)
+    const between = html.slice(at, m.index)
+    before = lastSign(between, before)
+    const written = write(replaceRaised(html.slice(end + 1, last.index), write), kind, before)
+    before = lastSign(written, before)
+    out += between + written
     at = opening.lastIndex = closing.lastIndex
   }
   return out + html.slice(at)
 }
 
 /** HTML with its raised text written as plain text. */
-export const raisedInHtml = (html) => replaceRaised(String(html), (s, kind) => inText(withoutTags(s), kind))
+export const raisedInHtml = (html) => replaceRaised(String(html), (s, kind, before) => inText(withoutTags(s), kind, before))
 
 /** Markdown with its raised text, as a tag or as `^9^` or `~3~`, written as plain text. */
 export const raisedInMarkdown = (text) =>
@@ -96,7 +115,7 @@ export const raisedInMarkdown = (text) =>
     String(text)
       .replace(/(?<![[\\])\^([^\s^]+)\^/g, (_, s) => `<sup>${s}</sup>`)
       .replace(/(?<![~\\])~([^\s~]+)~(?!~)/g, (_, s) => `<sub>${s}</sub>`),
-    (s, kind) => inText(withoutTags(s).replace(/[*_`]/g, '').replace(/\\([!-/:-@[-`{-~])/g, '$1'), kind)
+    (s, kind, before) => inText(withoutTags(s).replace(/[*_`]/g, '').replace(/\\([!-/:-@[-`{-~])/g, '$1'), kind, before)
   )
 
 const SHOWN = new Set(['text', 'code_inline', 'emoji'])
@@ -139,12 +158,19 @@ export function raisedTitle(md) {
   }
 }
 
+/** The text before `part` in the heading, or in the raised text around it. */
+function textBefore(part, heading) {
+  for (let n = part; n !== heading && (n === part || !/^su[bp]$/.test(n.localName)); n = n.parentNode)
+    for (let p = n.previousSibling; p; p = p.previousSibling) if (p.textContent) return p.textContent
+  return ''
+}
+
 /** A copy of a heading in the page, with its raised text written as plain text. */
 export function raisedHeading(el) {
   const what = 'sup:not(.footnote-ref), sub'
   if (!el.querySelector(what)) return el
   const copy = el.cloneNode(true)
   // From the last to the first, so that one inside another is written before it.
-  for (const part of [...copy.querySelectorAll(what)].reverse()) part.replaceWith(inText(part.textContent, part.localName))
+  for (const part of [...copy.querySelectorAll(what)].reverse()) part.replaceWith(inText(part.textContent, part.localName, textBefore(part, copy)))
   return copy
 }

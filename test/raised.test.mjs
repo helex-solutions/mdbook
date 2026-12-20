@@ -40,6 +40,8 @@ const CASES = [
   ['log 10<sub>3</sub>', 'log 10₃', 'log-10-3'],
   ['log 10~3~ x', 'log 10₃ x', 'log-10-3-x'],
   ['10<SUB>**2.5**</SUB>', '10_2.5', '10-2-5'],
+  ['10<sub>n</sub> and 5~x~', '10_n and 5_x', '10n-and-5x'],
+  ['**10**<sub>n</sub> x<sub>i</sub>', '10_n xi', '10n-xi'],
   // No number changes here, so the anchor stays as it was.
   ['H~2~O', 'H₂O', 'h2o'],
   ['CO<sub>2</sub> in SO<sub>4</sub><sup>2−</sup>', 'CO₂ in SO₄²⁻', 'co2-in-so4-2'],
