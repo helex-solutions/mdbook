@@ -251,8 +251,8 @@ The arrow to the host server is the host's code. mdbook only calls the function 
 
 Preview input is untrusted. markdown-it runs with `html: true`, as in the site build, so
 authored `<details>`, `<br>`, `<sup>` and tables render the same. Raw HTML,
-`markdown-it-attrs` `{…}` attributes (configured with `allowedAttributes: []`, which allows
-every attribute) and diagram output all pass through one sanitiser before anything reaches the
+`markdown-it-attrs` `{…}` attributes (limited to the names in `src/markdown/attributes.mjs`, in
+the site build too) and diagram output all pass through one sanitiser before anything reaches the
 DOM. The sanitiser is DOMPurify, with this allow-list:
 
 - **Elements**: the `HTML_TAGS` set of `src/ingest/sanitize.mjs`, minus `script style iframe

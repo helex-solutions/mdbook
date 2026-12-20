@@ -19,10 +19,11 @@ import { cardGrid } from './card-grid.mjs'
 import { diagrams } from './diagrams.mjs'
 import { codeCitation } from './code-citation.mjs'
 import { tableAttrs } from './table-attrs.mjs'
+import { attrsOptions } from './attributes.mjs'
 
 export function applyMarkdown(md, opts = {}) {
   // Community plugins matching the wiki renderer's syntax.
-  md.use(attrs, { allowedAttributes: [] }) // {.is-info} {width=800 align=right} …
+  md.use(attrs, attrsOptions) // {.is-info} {width=800 align=right} …
   md.use(multimdTable, { multiline: true, rowspan: true, headerless: true }) // ^^ ||| headerless tables
 
   // markdown-it-attrs' table transform reads token.meta.colsnum; multimd-table
