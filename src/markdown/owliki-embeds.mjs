@@ -5,6 +5,9 @@
 // compiler skip the element, so the literal braces are safe and visible.
 // Recognised terminology embeds ({{def:…}} {{csc:…}} {{vsc:…}}) get a
 // `owliki-embed` class, pending real build-time expansion.
+//
+// A `{{` with no `}}` after it, or with a backtick before the `}}`, is text. What
+// follows it is ordinary Markdown.
 import mdIt from 'markdown-it'
 
 const EMBED_KINDS = ['def', 'csc', 'vsc']
@@ -57,8 +60,14 @@ export function owlikiEmbeds(md) {
     const start = state.pos
     if (src.charCodeAt(start) !== 0x7b /* { */ || src.charCodeAt(start + 1) !== 0x7b) return false
 
+    // The rule runs before the one for inline code. A pair that reached over a
+    // backtick would take that code apart, and the HTML quoted in it would be live.
     const close = src.indexOf('}}', start + 2)
-    if (close === -1) return false
+    if (close === -1 || src.slice(start, close).includes('`')) {
+      if (!silent) state.push('owliki_open_braces', '', 0)
+      state.pos = start + 2
+      return true
+    }
     const end = close + 2
     if (!silent) {
       const literal = src.slice(start, end)
@@ -70,6 +79,9 @@ export function owlikiEmbeds(md) {
     state.pos = end
     return true
   })
+
+  // As entities, so that Vue does not look for the end of an expression.
+  md.renderer.rules.owliki_open_braces = () => '&#123;&#123;'
 
   md.renderer.rules.owliki_embed = (tokens, idx) => {
     const t = tokens[idx]
