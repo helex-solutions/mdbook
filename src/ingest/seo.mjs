@@ -42,10 +42,11 @@ export function deriveDescription(markdown, max = 160) {
     if (buf.join(' ').length >= max) break
   }
 
-  let text = raisedInMarkdown(buf.join(' '))
+  // Emphasis and code marks go first: 10<sub>2.5</sub> is written as 10_2.5.
+  let text = raisedInMarkdown(buf.join(' ').replace(/[*_`]+/g, ''))
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // images
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // links -> text
-    .replace(/[*_`~]+/g, '') // emphasis / code marks
+    .replace(/~+/g, '') // struck-out text
     .replace(/^[-*+]\s+|^\d+\.\s+/g, '') // leading list marker
     .replace(/\{[.#][^}]*\}/g, '') // inline attributes
     .replace(/<[^>]+>/g, '') // stray HTML tags

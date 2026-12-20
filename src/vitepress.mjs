@@ -51,7 +51,7 @@ export function outlineSource(code) {
 // Without this change an outline shows 10⁹ as 109, which no one would notice. So a
 // VitePress that has another file or another line stops the build.
 const OUTLINE_CHANGED =
-  `mdbook cannot mark raised numbers in the outline: this version of VitePress has no line "${OUTLINE_LINE}" ` +
+  `mdbook cannot mark raised and lowered numbers in the outline: this version of VitePress has no line "${OUTLINE_LINE}" ` +
   'in dist/client/theme-default/composables/outline.js. Install the VitePress version that mdbook was tested with, ' +
   'or change outlineSource in mdbook\'s src/vitepress.mjs to the new line.'
 

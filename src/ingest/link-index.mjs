@@ -33,7 +33,7 @@ export function linkOf(dest) {
 function titleOf(f, text) {
   if (f.title) return raisedInMarkdown(f.title)
   const h1 = text.replace(FM_RE, '').match(/^#\s+(.+?)\s*(?:\{[^}]*\})?\s*$/m)
-  if (h1) return raisedInMarkdown(h1[1]).replace(/[*_`]/g, '').trim()
+  if (h1) return raisedInMarkdown(h1[1].replace(/[*_`]/g, '')).trim()
   const base = path.posix.basename(f.dest, '.md')
   return base === 'index' ? path.posix.basename(path.posix.dirname(f.dest)) || 'Home' : base
 }
