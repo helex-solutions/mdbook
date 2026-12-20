@@ -64,7 +64,7 @@ export function owlikiEmbeds(md) {
     // backtick would take that code apart, and the HTML quoted in it would be live.
     const close = src.indexOf('}}', start + 2)
     if (close === -1 || src.slice(start, close).includes('`')) {
-      if (!silent) state.push('owliki_open_braces', '', 0)
+      if (!silent) state.pending += '{{'
       state.pos = start + 2
       return true
     }
@@ -80,8 +80,10 @@ export function owlikiEmbeds(md) {
     return true
   })
 
-  // As entities, so that Vue does not look for the end of an expression.
-  md.renderer.rules.owliki_open_braces = () => '&#123;&#123;'
+  // As entities, so that Vue does not look for the end of an expression. Every `{{`
+  // in text, because `\{{` and `{\{` put one there too.
+  const text = md.renderer.rules.text // VitePress's own, which keeps the entities of a page
+  md.renderer.rules.text = (...args) => text(...args).replaceAll('{{', '&#123;&#123;')
 
   md.renderer.rules.owliki_embed = (tokens, idx) => {
     const t = tokens[idx]
