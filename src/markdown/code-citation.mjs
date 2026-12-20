@@ -118,7 +118,23 @@ function plainTabs(md) {
   }
 }
 
+// The lines to mark, as in ```js {1,3-4}. markdown-it-attrs reads them as an attribute, and
+// the list of allowed attributes drops it. They are kept aside before that, on a fence only.
+const LINES = /\{(\d[\d,-]*)\}/
+
+function markedLines(md) {
+  // VitePress's own markdown-it-attrs comes first, so before the first rule of that name.
+  if (!md.core.ruler.__rules__.some((r) => r.name === 'curly_attributes')) return
+  md.core.ruler.before('curly_attributes', 'mdbook_marked_lines', (state) => {
+    for (const t of state.tokens) {
+      const lines = t.type === 'fence' && LINES.exec(t.info)
+      if (lines) t.meta = { ...t.meta, lines: lines[1] }
+    }
+  })
+}
+
 export function codeCitation(md) {
+  markedLines(md)
   const escapeHtml = md.utils.escapeHtml
   // VitePress has already wrapped the fence renderer (copy button, language
   // badge); wrap that in turn so the citation sits above the whole block.
@@ -127,6 +143,8 @@ export function codeCitation(md) {
 
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {
     const token = tokens[idx]
+    // VitePress takes the lines from the first attribute.
+    if (token.meta?.lines) token.attrs = [[token.meta.lines, '']]
     const cite = parseCitation(token.info)
     if (!cite) {
       const alias = aliasLang(token.info)

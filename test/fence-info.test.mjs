@@ -55,3 +55,25 @@ test('fence info: languages, lines, numbers and titles work as before', () => {
   assert.equal(body.querySelector('.line-number').textContent, '5')
   assert.equal(plainInfo(undefined), '')
 })
+
+test('fence info: {1,3-4} marks these lines, and nothing else gets through', () => {
+  const marked = (info) => {
+    const block = bodyOf(site.render(`~~~${info}\na\nb\nc\nd\ne\n~~~`)).querySelector('div[class^="language-"]')
+    assert.deepEqual(block.getAttributeNames(), ['class'], info)
+    assert.deepEqual(block.querySelector('pre').getAttributeNames().sort(), ['class', 'tabindex', 'v-pre'], info)
+    assert.deepEqual(block.querySelector('code').getAttributeNames(), [], info)
+    return [...block.querySelectorAll('.line')].flatMap((l, i) => (l.classList.contains('highlighted') ? [i + 1] : []))
+  }
+  assert.deepEqual(marked('js {1}'), [1])
+  assert.deepEqual(marked('js{1,3-4}'), [1, 3, 4])
+  assert.deepEqual(marked('ts:line-numbers {2}'), [2])
+  assert.deepEqual(marked('js {2} [a.js]'), [2])
+  assert.deepEqual(marked('js'), [])
+  for (const info of ['js {onclick=x}', 'js {1 onclick=x}', 'js {1=x}', 'js {x}', 'js {1"}', 'js {:a=1}', 'js {-}', 'js {1a}'])
+    assert.deepEqual(marked(info), [], info)
+})
+
+test('fence info: {1} elsewhere than on a fence is no attribute', () => {
+  for (const src of ['# A {1}', 'text {1}', '- a {1}', '`a`{1}'])
+    for (const el of bodyOf(site.render(src)).querySelectorAll('*')) assert.equal(el.hasAttribute('1'), false, el.outerHTML)
+})
