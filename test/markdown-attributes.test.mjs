@@ -15,12 +15,18 @@ const PLACES = {
   paragraph: ['p', (a) => `text {${a}}\n`],
   image: ['img', (a) => `![pic](https://example.com/x.png){${a}}\n`],
   link: ['a', (a) => `[link](https://example.com){${a}}\n`],
+  // mdbook writes inline code itself, with its class and nothing else, so no name
+  // gets through here even without the list. The class shows that the block is read.
   'inline code': ['code', (a) => `\`code\`{${a}}\n`],
   emphasis: ['em', (a) => `*word*{${a}}\n`],
   list: ['ul', (a) => `- one\n- two\n{${a}}\n`],
+  'numbered list': ['ol', (a) => `1. one\n2. two\n{${a}}\n`],
+  'list item': ['li', (a) => `- one {${a}}\n- two\n`],
   cell: ['td', (a) => `| a | b |\n|---|---|\n| one {${a}} | two |\n`],
   table: ['table', (a) => `| a | b |\n|---|---|\n| 1 | 2 |\n\n{${a}}\n`],
-  'multimd table': ['table', (a) => `| a | b |\n|---|---|\n| 1 ||\n{.x ${a}}\n`]
+  'multimd table': ['table', (a) => `| a | b |\n|---|---|\n| 1 ||\n{.x ${a}}\n`],
+  // markdown-it-attrs takes one block after a table; the next one is left to `tableAttrs`.
+  'second block after a table': ['table', (a) => `| a | b |\n|---|---|\n| 1 | 2 |\n\n{.x}\n\n{${a}}\n`]
 }
 
 const REFUSED = {
@@ -42,7 +48,7 @@ for (const [place, [selector, write]] of Object.entries(PLACES)) {
       const doc = dom(write(`.keep ${name}=${value}`))
       const el = doc.querySelector(selector)
       assert.ok(el, `${name}: the element is there`)
-      if (place !== 'inline code') assert.ok(el.classList.contains('keep'), `${name}: the class beside it applies`)
+      assert.ok(el.classList.contains('keep'), `${name}: the class beside it applies`)
       for (const e of doc.querySelectorAll('body *'))
         assert.notEqual(e.getAttribute(name.toLowerCase()), value, `${name} is dropped from <${e.localName}>`)
     }
