@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { JSDOM } from 'jsdom'
 import { createMarkdownRenderer } from 'vitepress'
@@ -58,4 +59,46 @@ test('search: typed forms', () => {
 
 test('search: nothing of this is sent to the browser', () => {
   assert.deepEqual(Object.keys(config.themeConfig.search.options), ['_render'])
+})
+
+// Run the configured transform against the installed VitePress components.
+function searchComponent(name) {
+  const file = vitepress.resolve(`./dist/client/theme-default/components/${name}.vue`)
+  const plugin = config.vite.plugins.find((p) => p.name === 'mdbook:local-search')
+  const source = fs.readFileSync(file, 'utf8')
+  const code = plugin?.transform(source, file.replaceAll('\\', '/')) ?? source
+  return new JSDOM(code).window.document.querySelector('template').content
+}
+
+test('search: the shortcut is separate from the translated button name', () => {
+  const button = searchComponent('VPNavBarSearchButton').querySelector('button')
+  assert.equal(button.getAttribute(':aria-label'), "translate('button.buttonAriaLabel')")
+  assert.equal(button.getAttribute('aria-haspopup'), 'dialog')
+  assert.equal(button.getAttribute('aria-keyshortcuts'), 'Control+k Meta+k /')
+  const keys = button.querySelector('.DocSearch-Button-Keys')
+  assert.equal(keys.getAttribute('aria-hidden'), 'true')
+  assert.equal(keys.textContent.trim(), '')
+  assert.equal(keys.querySelector('kbd:last-child').dataset.key, 'K')
+})
+
+test('search: the box containing the input and buttons is a named dialog', () => {
+  const box = searchComponent('VPLocalSearchBox').querySelector('.VPLocalSearchBox')
+  assert.equal(box.getAttribute('role'), 'dialog')
+  assert.equal(box.getAttribute('aria-modal'), 'true')
+  assert.equal(box.getAttribute(':aria-label'), 'buttonText')
+  for (const attr of [':aria-owns', 'aria-expanded', 'aria-haspopup', 'aria-labelledby'])
+    assert.equal(box.hasAttribute(attr), false)
+  assert.ok(box.querySelector('input[aria-labelledby="localsearch-label"]'))
+  assert.ok(box.querySelector('button'))
+})
+
+test('search: leave other components and sites without search alone', () => {
+  const without = createMdbookConfig({ title: 'S', defaultLang: 'en', search: false })
+  assert.ok(!without.vite.plugins.some((p) => p.name === 'mdbook:local-search'))
+  const plugin = config.vite.plugins.find((p) => p.name === 'mdbook:local-search')
+  assert.ok(plugin)
+  assert.equal(plugin.transform('role="button"', '/app/VPLocalSearchBox.vue'), null)
+  const file = '/vitepress/dist/client/theme-default/components/VPLocalSearchBox.vue'
+  assert.equal(plugin.transform('<div role="dialog">', file), null)
+  assert.equal(plugin.transform('role="button"', file + '?vue&type=style'), null)
 })

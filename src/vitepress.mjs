@@ -41,6 +41,36 @@ const SEARCH = {
   }
 }
 
+// Apply this before Vue compiles the theme, including the server build.
+// The displayed Ctrl / Cmd comes from CSS. Give K the same treatment and
+// expose the shortcuts separately from the translated button name.
+function localSearchPlugin() {
+  return {
+    name: 'mdbook:local-search',
+    enforce: 'pre',
+    transform(code, id) {
+      const match = /\/vitepress\/dist\/client\/theme-default\/components\/(VPNavBarSearchButton|VPLocalSearchBox)\.vue$/.exec(id)
+      if (!match) return null
+      if (match[1] === 'VPNavBarSearchButton') {
+        const key = '<kbd class="DocSearch-Button-Key">K</kbd>'
+        if (!code.includes(key)) return null
+        return code
+          .replace('class="DocSearch DocSearch-Button"', '$& aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k /"')
+          .replace('class="DocSearch-Button-Keys"', '$& aria-hidden="true"')
+          .replace(key, '<kbd class="DocSearch-Button-Key" data-key="K"></kbd>')
+          .replace('</style>', '.DocSearch-Button-Key[data-key]::after { content: attr(data-key) }\n</style>')
+      }
+      // The dialog already traps focus and closes on Escape. Keep the input's
+      // own label and list controls, and drop the outer button's attributes.
+      const dialog = code.replace(
+        /role="button"\s+:aria-owns="[^"]+"\s+aria-expanded="true"\s+aria-haspopup="listbox"\s+aria-labelledby="localsearch-label"(?=\s+class="VPLocalSearchBox")/,
+        'role="dialog" aria-modal="true" :aria-label="buttonText"'
+      )
+      return dialog === code ? null : dialog
+    }
+  }
+}
+
 // VitePress reads the outline from the headings in the page. `null` when its source
 // no longer has the line this changes.
 const OUTLINE_LINE = 'title: serializeHeader(el)'
@@ -306,11 +336,15 @@ export function createMdbookConfig(bundle, { plugins = [] } = {}) {
     transformHead: seoHead(bundle),
     markdown,
     vue: { template: { compilerOptions: { isCustomElement: (tag) => MDBOOK_ELEMENTS.has(tag) } } },
-    // Don't watch mdbook's own source as config deps — editing the tool while a
-    // project dev server runs would otherwise restart it (Shiki-dispose race).
-    ...(bundle.mdbookDir
-      ? { vite: { plugins: [outlinePlugin()], server: { watch: { ignored: [`${bundle.mdbookDir}/**`] }, ...proxyConfig(bundle) } } }
-      : { vite: { plugins: [outlinePlugin()], server: proxyConfig(bundle) } })
+    vite: {
+      plugins: bundle.search ? [outlinePlugin(), localSearchPlugin()] : [outlinePlugin()],
+      // Don't watch mdbook's own source as config deps — editing the tool while a
+      // project dev server runs would otherwise restart it (Shiki-dispose race).
+      server: {
+        ...(bundle.mdbookDir ? { watch: { ignored: [`${bundle.mdbookDir}/**`] } } : {}),
+        ...proxyConfig(bundle)
+      }
+    }
   }
 
   // Single language: flat config. Multiple: VitePress `locales`.
